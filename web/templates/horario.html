@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_head, camino %}
+{% block title %}Horario · FissileShift{% endblock %}
+{% block content %}
+  {{ page_head(
+    "Horario",
+    "Aquí generas el plan. Si cambiaste gente, necesidades o bloqueos, vuelve a generar."
+  ) }}
+  {{ camino(etapa) }}
+
+  <div class="btn-row" id="generar">
+    <form method="post" action="/optimizar" style="margin:0;">
+      <button class="btn btn-primary" type="submit">
+        {% if plan and plan.etiqueta == 'optimo' %}Volver a generar óptimo{% else %}Generar horario óptimo{% endif %}
+      </button>
+    </form>
+    <form method="post" action="/horario/burdo" style="margin:0;">
+      <button class="btn btn-ghost" type="submit">Armar referencia (burdo)</button>
+    </form>
+    {% if plan %}
+      <a class="btn btn-ghost" href="/horario/excel">Descargar Excel</a>
+      <a class="btn btn-ghost" href="/horario/imprimir">Imprimir / PDF</a>
+      <a class="btn btn-ghost" href="/semana?paso=1">Cambiar datos</a>
+    {% else %}
+      <a class="btn btn-ghost" href="/semana?paso=1">Revisar datos</a>
+    {% endif %}
+  </div>
+
+  <div class="import-row">
+    <form class="import-form" method="post" action="/horario/importar" enctype="multipart/form-data">
+      <label class="import-label" for="archivo-horario">Importar Excel</label>
+      <input id="archivo-horario" type="file" name="archivo" accept=".xlsx,.xlsm" required />
+      <button class="btn btn-ghost" type="submit">Subir</button>
+    </form>
+    <p class="muted import-hint">Usa la hoja <strong>Detalle</strong> del Excel exportado (Día, Turno, Área, ID…).</p>
+  </div>
+
+  {% set tiene_cmp = showdown.optimo or showdown.referencia or showdown.importado %}
+  {% if tiene_cmp and (showdown.optimo and (showdown.referencia or showdown.importado)) %}
+    <section class="showdown" aria-label="Comparación de planes">
+      <header class="showdown-head">
+        <h2>Showdown</h2>
+        <p class="muted">Mismo caso, distintos planes. El óptimo debería costar menos y cubrir mejor.</p>
+      </header>
+      <div class="showdown-grid">
+        {% for key, titulo in [('referencia', 'Referencia (burdo)'), ('importado', 'Importado'), ('optimo', 'Óptimo (MILP)')] %}
+          {% set p = showdown[key] %}
+          {% if p %}
+            {% set activo = plan and plan.plan_id == p.plan_id %}
+            <article class="showdown-card{% if activo %} is-active{% endif %}{% if key == 'optimo' %} is-best{% endif %}">
+              <div class="showdown-tag">{{ titulo }}</div>
+              <dl>
+                <div><dt>Costo / semana</dt><dd>{{ p.costo_label }}</dd></div>
+                <div><dt>Huecos</dt><dd>{{ p.deficit_total }}</dd></div>
+                <div><dt>Fines desiguales</dt><dd>{{ p.inequidad_fines }}</dd></div>
+              </dl>
+              {% if not activo %}
+                <form method="post" action="/horario/activar/{{ p.plan_id }}">
+                  <button class="btn btn-ghost btn-sm" type="submit">Ver este plan</button>
+                </form>
+              {% else %}
+                <span class="showdown-seeing">Viendo ahora</span>
+              {% endif %}
+            </article>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if showdown.optimo and showdown.referencia %}
+        {% set ahorro = showdown.referencia.costo_nomina - showdown.optimo.costo_nomina %}
+        {% if ahorro > 0 %}
+          <p class="showdown-delta">El óptimo ahorra <strong>${{ '{:,.0f}'.format(ahorro) }}</strong> frente a la referencia.</p>
+        {% endif %}
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if not plan %}
+    <div class="empty" style="margin-top:1.2rem;">
+      <h3>Aún no hay horario</h3>
+      <p class="muted">Pulsa <strong>Generar horario óptimo</strong>, o arma una <strong>referencia burda</strong> para el showdown.</p>
+    </div>
+  {% else %}
+    <section class="metrics" style="margin-top:1.2rem;">
+      <div class="metric"><div class="label">Plan</div><div class="value">
+        {% if plan.etiqueta == 'referencia' %}Referencia
+        {% elif plan.etiqueta == 'importado' %}Importado
+        {% else %}Óptimo{% endif %}
+        <span class="plan-estado">· {{ plan.estado }}</span>
+      </div></div>
+      <div class="metric"><div class="label">Costo / semana</div><div class="value">{{ plan.costo_label }}</div></div>
+      <div class="metric"><div class="label">Huecos</div><div class="value">{{ plan.deficit_total }}</div></div>
+      <div class="metric"><div class="label">Fines desiguales</div><div class="value">{{ plan.inequidad_fines }}</div></div>
+    </section>
+
+    <div class="switch">
+      <a href="/horario?vista=persona" class="{% if vista == 'persona' %}on{% endif %}">Por persona</a>
+      <a href="/horario?vista=area" class="{% if vista == 'area' %}on{% endif %}">Por área</a>
+    </div>
+
+    <div class="panel">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>{{ 'Persona' if vista == 'persona' else 'Área' }}</th>
+            {% for d in dias %}<th>{{ d }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in grilla %}
+          <tr>
+            <td><strong>{{ row.nombre }}</strong></td>
+            {% for d in dias %}
+            <td>{{ row.celdas.get(d, '—') | safe }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if plan.deficit_detalle %}
+      <h2>Huecos sin cubrir</h2>
+      <p class="muted">El plan bajó costo, pero aún faltan personas en estos puestos.</p>
+      <div class="panel">
+        <table class="data">
+          <thead><tr><th>Día</th><th>Turno</th><th>Área</th><th>Faltan</th><th>Pedían</th></tr></thead>
+          <tbody>
+            {% for d in plan.deficit_detalle %}
+            <tr>
+              <td>{{ d.dia }}</td>
+              <td>{{ d.turno }}</td>
+              <td>{{ d.area }}</td>
+              <td>{{ d.faltantes }}</td>
+              <td>{{ d.requeridos }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  {% endif %}
+{% endblock %}

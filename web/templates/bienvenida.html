@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bienvenida · FissileShift</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/app.css?v=7" />
+</head>
+<body class="welcome-body">
+  <div class="welcome">
+    <div class="welcome-panel">
+      <p class="welcome-brand">FissileShift</p>
+      <h1>El horario de la semana,<br />sin armarlo a mano.</h1>
+      <p class="welcome-lead">
+        Para el encargado de <strong>{{ sucursal }}</strong>:
+        preparas los datos, generas el plan y lo revisas.
+      </p>
+      <ol class="welcome-steps">
+        <li><span>1</span> Preparar gente, necesidades y permisos</li>
+        <li><span>2</span> Generar el horario óptimo</li>
+        <li><span>3</span> Revisar, Excel o imprimir</li>
+      </ol>
+      <div class="welcome-actions">
+        <a class="btn btn-primary" href="/entrar">Entrar al panel</a>
+        <a class="btn btn-ghost welcome-ghost" href="/entrar">Saltar intro</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

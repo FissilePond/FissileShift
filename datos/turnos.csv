@@ -1,0 +1,4 @@
+turno_id,nombre,hora_inicio,hora_fin,horas
+M,Manana,07:00,15:00,8
+T,Tarde,15:00,23:00,8
+N,Noche,19:00,23:00,4

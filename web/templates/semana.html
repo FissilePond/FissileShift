@@ -1,0 +1,438 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_head %}
+{% block title %}Preparar · FissileShift{% endblock %}
+{% block content %}
+  {{ page_head(
+    "Preparar semana",
+    "Tres bloques de datos. Puedes guardar uno y salir; no hace falta completar los tres siempre."
+  ) }}
+
+  <nav class="prep-steps" aria-label="Pasos de preparación">
+    <a class="prep-step {% if paso == 1 %}on{% endif %}" href="/semana?paso=1">
+      <span class="prep-num">1</span>
+      <span class="prep-txt">Quién trabaja</span>
+    </a>
+    <a class="prep-step {% if paso == 2 %}on{% endif %}" href="/semana?paso=2">
+      <span class="prep-num">2</span>
+      <span class="prep-txt">Qué se necesita</span>
+    </a>
+    <a class="prep-step {% if paso == 3 %}on{% endif %}" href="/semana?paso=3">
+      <span class="prep-num">3</span>
+      <span class="prep-txt">Quién no puede</span>
+    </a>
+  </nav>
+
+  {% if paso == 1 %}
+    <form method="post" action="/semana/plantilla" class="panel panel-tight">
+      <h3>Gente de la tienda</h3>
+      <p class="muted">Una fila = una persona. Desplázate la página; la cabecera de la tabla se queda fija.</p>
+      <div class="table-wrap">
+        <table class="data plantilla-unida">
+          <thead>
+            <tr>
+              <th class="col-id">ID</th>
+              <th class="col-nombre">Nombre</th>
+              <th class="col-jornada">Jornada</th>
+              <th class="col-horas">Horas máx.</th>
+              <th class="col-costo">Costo/h</th>
+              {% for a in areas %}
+              <th class="hab-col">{{ a.nombre }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in empleados %}
+            <tr>
+              <td class="col-id"><input name="empleado_id" value="{{ e.empleado_id }}" required /></td>
+              <td class="col-nombre"><input name="nombre" value="{{ e.nombre }}" required /></td>
+              <td class="col-jornada">
+                <select name="contrato">
+                  <option value="TC" {% if e.contrato == 'TC' %}selected{% endif %}>T. Completo</option>
+                  <option value="MT" {% if e.contrato == 'MT' %}selected{% endif %}>Medio T.</option>
+                </select>
+              </td>
+              <td class="col-horas"><input type="number" name="horas_max_semana" min="1" max="60" value="{{ e.horas_max_semana }}" /></td>
+              <td class="col-costo">
+                <div class="costo-wrap">
+                  <span aria-hidden="true">$</span>
+                  <input type="number" step="1" name="costo_hora" min="1" value="{{ e.costo_hora|int }}" />
+                </div>
+              </td>
+              {% for a in areas %}
+              <td class="check-cell">
+                <label title="{{ a.nombre }}">
+                  <input
+                    type="checkbox"
+                    name="hab"
+                    value="{{ e.empleado_id }}|{{ a.area_id }}"
+                    {% if (e.empleado_id, a.area_id) in hab_set %}checked{% endif %}
+                  />
+                </label>
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+            <tr class="fila-nueva">
+              <td class="col-id"><input name="empleado_id" placeholder="nuevo" /></td>
+              <td class="col-nombre"><input name="nombre" placeholder="nombre" /></td>
+              <td class="col-jornada">
+                <select name="contrato">
+                  <option value="TC">T. Completo</option>
+                  <option value="MT">Medio T.</option>
+                </select>
+              </td>
+              <td class="col-horas"><input type="number" name="horas_max_semana" min="1" max="60" value="48" /></td>
+              <td class="col-costo">
+                <div class="costo-wrap">
+                  <span aria-hidden="true">$</span>
+                  <input type="number" step="1" name="costo_hora" min="1" value="50" />
+                </div>
+              </td>
+              {% for a in areas %}
+              <td class="check-cell muted">—</td>
+              {% endfor %}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted hint-line">Fila nueva: las áreas se marcan en el siguiente guardado.</p>
+      <div class="btn-row sticky-actions">
+        <button class="btn btn-primary" type="submit">Guardar y seguir →</button>
+      </div>
+    </form>
+
+  {% elif paso == 2 %}
+    <form method="post" action="/semana/cobertura" class="panel panel-tight" id="form-cobertura">
+      <h3>Gente que hace falta</h3>
+      <p class="muted">Elige el día. Pon cuántas personas por área y turno.</p>
+
+      <div class="dia-tabs" role="tablist">
+        {% for dia in dias_matriz %}
+        <button
+          type="button"
+          class="dia-tab {% if loop.first %}on{% endif %}"
+          data-dia-tab="{{ dia.dia_id }}"
+          role="tab"
+        >{{ dia.nombre }}</button>
+        {% endfor %}
+      </div>
+
+      {% for dia in dias_matriz %}
+      <div
+        class="dia-panel {% if loop.first %}on{% endif %}"
+        data-dia-panel="{{ dia.dia_id }}"
+        role="tabpanel"
+        {% if not loop.first %}hidden{% endif %}
+      >
+        <table class="data matriz-dia">
+          <thead>
+            <tr>
+              <th>Área</th>
+              {% for t in turnos %}<th>{{ t.nombre }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in areas %}
+            <tr>
+              <td><strong>{{ a.nombre }}</strong></td>
+              {% for t in turnos %}
+              <td>
+                <input type="hidden" name="dia_id" value="{{ dia.dia_id }}" />
+                <input type="hidden" name="turno_id" value="{{ t.turno_id }}" />
+                <input type="hidden" name="area_id" value="{{ a.area_id }}" />
+                <input
+                  type="number"
+                  name="requeridos"
+                  min="0"
+                  max="20"
+                  value="{{ cob_map.get(dia.dia_id, {}).get(a.area_id, {}).get(t.turno_id, 0) }}"
+                />
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+
+      <div class="btn-row sticky-actions">
+        <a class="btn btn-ghost" href="/semana?paso=1">← Atrás</a>
+        <button class="btn btn-primary" type="submit">Guardar y seguir →</button>
+      </div>
+    </form>
+    <script>
+      (function () {
+        const tabs = document.querySelectorAll("[data-dia-tab]");
+        const panels = document.querySelectorAll("[data-dia-panel]");
+        tabs.forEach((tab) => {
+          tab.addEventListener("click", () => {
+            const id = tab.getAttribute("data-dia-tab");
+            tabs.forEach((t) => t.classList.toggle("on", t === tab));
+            panels.forEach((p) => {
+              const match = p.getAttribute("data-dia-panel") === id;
+              p.classList.toggle("on", match);
+              p.hidden = !match;
+            });
+          });
+        });
+      })();
+    </script>
+
+  {% else %}
+    <form method="post" action="/semana/bloqueos" class="panel panel-tight" id="form-bloqueos">
+      <h3>Quién no puede trabajar</h3>
+
+      <div class="filtros-permisos">
+        <div class="filtros-izq">
+          <div class="filtro-dias" id="filtro-dias">
+            <span class="filtro-dias-label">Días</span>
+            {% for d in dias %}
+            <label class="dia-check">
+              <input type="checkbox" name="filtro_dia" value="{{ d.dia_id }}" />
+              {{ d.nombre[:3] }}
+            </label>
+            {% endfor %}
+          </div>
+          <label class="filtro-orden">
+            <select id="filtro-orden" aria-label="Orden">
+              <option value="az">A → Z</option>
+              <option value="za">Z → A</option>
+            </select>
+          </label>
+        </div>
+        <label class="filtro-buscar">
+          <input type="search" id="filtro-q" placeholder="Buscar nombre…" autocomplete="off" />
+        </label>
+      </div>
+
+      <div id="lista-con" class="lista-permisos">
+        {% for e in empleados_con %}
+        <section
+          class="persona-block"
+          data-persona
+          data-nombre="{{ e.nombre|lower }}"
+          data-dias="{{ bloqueos_por.get(e.empleado_id, [])|map(attribute='dia_id')|join(',') }}"
+        >
+          <div class="persona-head">
+            <h4>{{ e.nombre }}</h4>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              data-add-permiso="{{ e.empleado_id }}"
+            >+ Permiso</button>
+          </div>
+          <table class="data tabla-permisos">
+            <thead>
+              <tr><th>Día</th><th>Turno</th><th>Motivo</th><th></th></tr>
+            </thead>
+            <tbody data-emp-body="{{ e.empleado_id }}">
+              {% for b in bloqueos_por.get(e.empleado_id, []) %}
+              <tr>
+                <td>
+                  <input type="hidden" name="empleado_id" value="{{ e.empleado_id }}" />
+                  <select name="dia_id">
+                    {% for d in dias %}
+                    <option value="{{ d.dia_id }}" {% if d.dia_id == b.dia_id %}selected{% endif %}>{{ d.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td>
+                  <select name="turno_id">
+                    {% for t in turnos %}
+                    <option value="{{ t.turno_id }}" {% if t.turno_id == b.turno_id %}selected{% endif %}>{{ t.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td><input name="motivo" value="{{ b.motivo or '' }}" placeholder="ej. permiso" /></td>
+                <td class="col-trash">
+                  <button type="button" class="btn-trash" data-quitar title="Quitar" aria-label="Quitar">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM7 9h2v9H7V9zm-1 12h12a1 1 0 0 0 1-1V7H5v13a1 1 0 0 0 1 1z"/>
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </section>
+        {% else %}
+        <p class="muted" id="msg-sin-con">Nadie con permiso arriba. Abre la lista de abajo para agregar.</p>
+        {% endfor %}
+      </div>
+
+      {% if empleados_sin %}
+      <div class="ver-todos-wrap">
+        <button type="button" class="btn btn-ghost" id="btn-ver-todos">
+          Ver todos ({{ empleados_sin|length }} sin permiso)
+        </button>
+      </div>
+      <div id="lista-sin" class="lista-permisos lista-sin"{% if empleados_con %} hidden{% endif %}>
+        {% for e in empleados_sin %}
+        <section
+          class="persona-block"
+          data-persona
+          data-nombre="{{ e.nombre|lower }}"
+          data-dias=""
+        >
+          <div class="persona-head">
+            <h4>{{ e.nombre }}</h4>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              data-add-permiso="{{ e.empleado_id }}"
+            >+ Permiso</button>
+          </div>
+          <table class="data tabla-permisos is-empty">
+            <thead>
+              <tr><th>Día</th><th>Turno</th><th>Motivo</th><th></th></tr>
+            </thead>
+            <tbody data-emp-body="{{ e.empleado_id }}"></tbody>
+          </table>
+        </section>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="btn-row sticky-actions">
+        <a class="btn btn-ghost" href="/semana?paso=2">← Atrás</a>
+        <button class="btn btn-primary" type="submit">Guardar y generar horario →</button>
+      </div>
+    </form>
+
+    <template id="tpl-permiso">
+      <tr>
+        <td>
+          <input type="hidden" name="empleado_id" value="" />
+          <select name="dia_id">
+            {% for d in dias %}
+            <option value="{{ d.dia_id }}">{{ d.nombre }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td>
+          <select name="turno_id">
+            {% for t in turnos %}
+            <option value="{{ t.turno_id }}">{{ t.nombre }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td><input name="motivo" value="" placeholder="ej. permiso" /></td>
+        <td class="col-trash">
+          <button type="button" class="btn-trash" data-quitar title="Quitar" aria-label="Quitar">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM7 9h2v9H7V9zm-1 12h12a1 1 0 0 0 1-1V7H5v13a1 1 0 0 0 1 1z"/>
+            </svg>
+          </button>
+        </td>
+      </tr>
+    </template>
+
+    <script>
+      (function () {
+        const tpl = document.getElementById("tpl-permiso");
+        const form = document.getElementById("form-bloqueos");
+        const listaSin = document.getElementById("lista-sin");
+        const btnTodos = document.getElementById("btn-ver-todos");
+        const q = document.getElementById("filtro-q");
+        const filtroOrden = document.getElementById("filtro-orden");
+        const filtroDias = document.getElementById("filtro-dias");
+
+        function syncTable(section) {
+          const table = section.querySelector(".tabla-permisos");
+          const body = table && table.querySelector("tbody");
+          if (!table || !body) return;
+          const has = body.querySelectorAll("tr").length > 0;
+          table.classList.toggle("is-empty", !has);
+          const dias = Array.from(body.querySelectorAll('select[name="dia_id"]'))
+            .map((s) => s.value)
+            .join(",");
+          section.setAttribute("data-dias", dias);
+        }
+
+        function addPermiso(eid) {
+          const body = document.querySelector('[data-emp-body="' + eid + '"]');
+          const section = body && body.closest("[data-persona]");
+          if (!body || !tpl || !section) return;
+          const node = tpl.content.cloneNode(true);
+          node.querySelector('input[name="empleado_id"]').value = eid;
+          body.appendChild(node);
+          syncTable(section);
+          applyFilters();
+        }
+
+        form.addEventListener("click", (ev) => {
+          const t = ev.target instanceof Element ? ev.target.closest("[data-add-permiso], [data-quitar]") : null;
+          if (!t) return;
+          if (t.hasAttribute("data-add-permiso")) {
+            addPermiso(t.getAttribute("data-add-permiso"));
+            return;
+          }
+          if (t.hasAttribute("data-quitar")) {
+            const tr = t.closest("tr");
+            const section = t.closest("[data-persona]");
+            if (tr) tr.remove();
+            if (section) syncTable(section);
+            applyFilters();
+          }
+        });
+
+        if (btnTodos && listaSin) {
+          const labelBase =
+            btnTodos.getAttribute("data-label") || btnTodos.textContent.trim();
+          btnTodos.setAttribute("data-label", labelBase);
+          if (!listaSin.hasAttribute("hidden")) {
+            btnTodos.textContent = "Ocultar sin permiso";
+          }
+          btnTodos.addEventListener("click", () => {
+            const open = listaSin.hasAttribute("hidden");
+            if (open) listaSin.removeAttribute("hidden");
+            else listaSin.setAttribute("hidden", "");
+            btnTodos.textContent = open ? "Ocultar sin permiso" : labelBase;
+          });
+        }
+
+        function diasSeleccionados() {
+          if (!filtroDias) return [];
+          return Array.from(
+            filtroDias.querySelectorAll('input[type="checkbox"]:checked')
+          ).map((c) => c.value);
+        }
+
+        function applyFilters() {
+          const query = (q && q.value ? q.value : "").trim().toLowerCase();
+          const diasSel = diasSeleccionados();
+          const orden = filtroOrden ? filtroOrden.value : "az";
+          const lists = [document.getElementById("lista-con"), listaSin].filter(Boolean);
+
+          lists.forEach((list) => {
+            const items = Array.from(list.querySelectorAll("[data-persona]"));
+            items.sort((a, b) => {
+              const na = a.getAttribute("data-nombre") || "";
+              const nb = b.getAttribute("data-nombre") || "";
+              return orden === "za" ? nb.localeCompare(na, "es") : na.localeCompare(nb, "es");
+            });
+            items.forEach((el) => list.appendChild(el));
+            items.forEach((el) => {
+              const nombre = el.getAttribute("data-nombre") || "";
+              const dias = (el.getAttribute("data-dias") || "")
+                .split(",")
+                .filter(Boolean)
+                .map(String);
+              const okQ = !query || nombre.includes(query);
+              const okDia =
+                !diasSel.length || diasSel.some((d) => dias.includes(String(d)));
+              el.hidden = !(okQ && okDia);
+            });
+          });
+        }
+
+        if (q) q.addEventListener("input", applyFilters);
+        if (filtroOrden) filtroOrden.addEventListener("change", applyFilters);
+        if (filtroDias) filtroDias.addEventListener("change", applyFilters);
+        applyFilters();
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

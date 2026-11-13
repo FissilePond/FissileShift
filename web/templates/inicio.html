@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_head, camino, next_banner %}
+{% block title %}FissileShift · {{ sucursal }}{% endblock %}
+{% block content %}
+  {{ page_head(sucursal, "Primero prepara. Luego genera. Al final revisas y exportas.") }}
+  {{ camino(etapa) }}
+
+  {% if not plan %}
+    {{ next_banner(
+      "Todavía no hay horario. Empieza por los datos de la semana.",
+      "/semana?paso=1",
+      "Empezar a preparar"
+    ) }}
+  {% else %}
+    <div class="status-note">
+      Hay un horario publicado{% if plan.costo_label %} · <strong>{{ plan.costo_label }}</strong>/semana{% endif %}.
+      Si cambias datos, vuelve a generar.
+    </div>
+  {% endif %}
+
+  <section class="metrics">
+    <div class="metric metric-featured">
+      <div class="label">Último costo</div>
+      <div class="value">{% if plan %}{{ plan.costo_label }}{% else %}—{% endif %}</div>
+    </div>
+    <div class="metric">
+      <div class="label">Gente</div>
+      <div class="value">{{ resumen.empleados }}</div>
+    </div>
+    <div class="metric">
+      <div class="label">Permisos</div>
+      <div class="value">{{ resumen.bloqueos }}</div>
+    </div>
+    <div class="metric">
+      <div class="label">Áreas</div>
+      <div class="value">{{ resumen.areas }}</div>
+    </div>
+  </section>
+
+  <h2>¿Qué quieres hacer?</h2>
+  <section class="actions">
+    {% if plan %}
+    <div class="action-card action-primary">
+      <div class="title">Ver horario</div>
+      <p class="muted">Grilla, Excel o imprimir.</p>
+      <a class="btn btn-primary btn-block" href="/horario">Ir al horario</a>
+    </div>
+    <div class="action-card">
+      <div class="title">Cambiar datos</div>
+      <p class="muted">Gente, necesidades o permisos.</p>
+      <a class="btn btn-ghost btn-block" href="/semana?paso=1">Abrir Preparar</a>
+    </div>
+    {% else %}
+    <div class="action-card action-primary">
+      <div class="title">Preparar la semana</div>
+      <p class="muted">Quién trabaja, qué se necesita, quién no puede.</p>
+      <a class="btn btn-primary btn-block" href="/semana?paso=1">Ir a Preparar</a>
+    </div>
+    <div class="action-card">
+      <div class="title">Horario</div>
+      <p class="muted">Generar cuando los datos estén listos.</p>
+      <a class="btn btn-ghost btn-block" href="/horario">Ir a Horario</a>
+    </div>
+    {% endif %}
+  </section>
+{% endblock %}

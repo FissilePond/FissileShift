@@ -1,0 +1,334 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,400;0,6..12,500;0,6..12,600;0,6..12,700;1,6..12,400&family=Rubik:wght@500;600;700&display=swap');
+
+:root {
+  --fs-ink: #111827;
+  --fs-muted: #6B7280;
+  --fs-line: #E5E7EB;
+  --fs-bg: #F3F4F6;
+  --fs-card: #FFFFFF;
+  --fs-accent: #EA580C;
+  --fs-accent-dark: #C2410C;
+  --fs-ok: #166534;
+  --font-display: "Rubik", "Segoe UI", sans-serif;
+  --font-body: "Nunito Sans", "Segoe UI", sans-serif;
+}
+
+html, body, .stApp, [class*="css"] {
+  font-family: var(--font-body) !important;
+  color: var(--fs-ink);
+}
+
+.stApp {
+  background: var(--fs-bg) !important;
+}
+
+/* Ocultar chrome Streamlit que pelea con la navbar */
+section[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"] {
+  display: none !important;
+}
+
+[data-testid="stHeader"] {
+  background: transparent !important;
+}
+
+.block-container {
+  padding-top: 1.1rem !important;
+  padding-bottom: 3rem !important;
+  max-width: 1120px !important;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display) !important;
+  color: var(--fs-ink) !important;
+  letter-spacing: -0.025em;
+}
+
+.stMarkdown, .stMarkdown p, .stMarkdown span, .stMarkdown div,
+[data-testid="stMarkdownContainer"],
+[data-testid="stMarkdownContainer"] *,
+[data-testid="stWidgetLabel"],
+[data-testid="stWidgetLabel"] *,
+label {
+  color: var(--fs-ink) !important;
+}
+
+/* ========== NAVBAR (primera fila con logo) ========== */
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) {
+  background: var(--fs-card) !important;
+  border: 1px solid var(--fs-line) !important;
+  border-radius: 16px !important;
+  padding: 0.45rem 0.85rem !important;
+  margin-bottom: 1.35rem !important;
+  align-items: center !important;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04) !important;
+}
+
+.fs-nav-logo {
+  font-family: var(--font-display) !important;
+  font-size: 1.28rem !important;
+  font-weight: 700 !important;
+  color: var(--fs-ink) !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.2 !important;
+  padding: 0.35rem 0.15rem !important;
+  white-space: nowrap;
+}
+
+/* Links inactivos en navbar = texto, no botones toscos */
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="secondary"],
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[data-testid="baseButton-secondary"] {
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--fs-muted) !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 0 0.55rem !important;
+  border-radius: 999px !important;
+  font-family: var(--font-display) !important;
+  font-weight: 600 !important;
+  font-size: 0.92rem !important;
+}
+
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="secondary"] *,
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[data-testid="baseButton-secondary"] * {
+  color: var(--fs-muted) !important;
+}
+
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="secondary"]:hover {
+  background: #F9FAFB !important;
+  color: var(--fs-ink) !important;
+  filter: none !important;
+}
+
+/* Link activo = pastilla naranja */
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="primary"],
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[data-testid="baseButton-primary"] {
+  background: var(--fs-accent) !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #FFFFFF !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 0 0.9rem !important;
+  border-radius: 999px !important;
+  font-family: var(--font-display) !important;
+  font-weight: 600 !important;
+  font-size: 0.92rem !important;
+}
+
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="primary"] *,
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[data-testid="baseButton-primary"] * {
+  color: #FFFFFF !important;
+}
+
+/* ========== Página ========== */
+.fs-page-title {
+  font-family: var(--font-display) !important;
+  font-size: 1.75rem !important;
+  font-weight: 700 !important;
+  color: var(--fs-ink) !important;
+  margin: 0 0 1rem 0 !important;
+  letter-spacing: -0.03em !important;
+}
+
+.fs-section-gap {
+  height: 1rem;
+}
+
+.fs-note {
+  color: var(--fs-muted) !important;
+  font-size: 0.92rem !important;
+  line-height: 1.45 !important;
+  margin: 0.25rem 0 0.75rem 0 !important;
+}
+
+.fs-banner-ok {
+  color: var(--fs-ok) !important;
+  background: #ECFDF5 !important;
+  border: 1px solid #A7F3D0 !important;
+  border-radius: 10px !important;
+  padding: 0.7rem 0.95rem !important;
+}
+
+.fs-action-card {
+  background: var(--fs-card);
+  border: 1px solid var(--fs-line);
+  border-radius: 14px;
+  padding: 1rem 1.1rem 0.25rem;
+  margin-bottom: 0.35rem;
+  min-height: 2.8rem;
+}
+
+.fs-action-title {
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
+  font-size: 1.02rem !important;
+  color: var(--fs-ink) !important;
+}
+
+.fs-step {
+  background: var(--fs-card);
+  border: 1px solid var(--fs-line);
+  border-radius: 12px;
+  padding: 0.65rem 0.8rem;
+  text-align: center;
+  font-family: var(--font-display) !important;
+  font-weight: 600 !important;
+  color: var(--fs-muted) !important;
+  margin-bottom: 0.85rem;
+}
+
+.fs-step-on {
+  border-color: var(--fs-accent) !important;
+  color: var(--fs-ink) !important;
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.15);
+}
+
+.fs-empty {
+  border: 1px solid var(--fs-line) !important;
+  border-radius: 14px !important;
+  padding: 1.6rem 1.2rem !important;
+  text-align: center !important;
+  background: var(--fs-card) !important;
+  margin-top: 0.75rem;
+}
+
+.fs-empty-title {
+  display: block !important;
+  font-family: var(--font-display) !important;
+  font-size: 1.1rem !important;
+  font-weight: 700 !important;
+  color: var(--fs-ink) !important;
+  margin-bottom: 0.3rem !important;
+}
+
+.fs-empty-body {
+  display: block !important;
+  color: var(--fs-muted) !important;
+}
+
+/* Metrics */
+div[data-testid="stMetric"] {
+  background: var(--fs-card) !important;
+  border: 1px solid var(--fs-line) !important;
+  border-radius: 14px !important;
+  padding: 0.85rem 1rem !important;
+}
+
+[data-testid="stMetricLabel"],
+[data-testid="stMetricLabel"] * {
+  color: var(--fs-muted) !important;
+}
+
+[data-testid="stMetricValue"],
+[data-testid="stMetricValue"] * {
+  color: var(--fs-ink) !important;
+  font-family: var(--font-display) !important;
+}
+
+/* CTAs de contenido (fuera de navbar): solo primary naranja */
+div.stButton > button[kind="primary"],
+div.stButton > button[data-testid="baseButton-primary"] {
+  background: var(--fs-accent) !important;
+  background-image: none !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: 12px !important;
+  font-family: var(--font-display) !important;
+  font-weight: 650 !important;
+  min-height: 46px !important;
+  box-shadow: 0 4px 10px rgba(234, 88, 12, 0.22) !important;
+  cursor: pointer !important;
+}
+
+div.stButton > button[kind="primary"] *,
+div.stButton > button[data-testid="baseButton-primary"] * {
+  color: #FFFFFF !important;
+}
+
+/* Secondary fuera de navbar (Leer, Atrás): quieto */
+div.stButton > button[kind="secondary"],
+div.stButton > button[data-testid="baseButton-secondary"] {
+  background: var(--fs-card) !important;
+  background-image: none !important;
+  color: var(--fs-ink) !important;
+  border: 1px solid var(--fs-line) !important;
+  border-radius: 10px !important;
+  font-family: var(--font-display) !important;
+  font-weight: 600 !important;
+  min-height: 36px !important;
+  box-shadow: none !important;
+}
+
+div.stButton > button[kind="secondary"] *,
+div.stButton > button[data-testid="baseButton-secondary"] * {
+  color: var(--fs-ink) !important;
+}
+
+div.stButton > button:hover {
+  filter: brightness(1.03);
+}
+
+div.stButton > button:focus-visible {
+  outline: 3px solid rgba(234, 88, 12, 0.35) !important;
+  outline-offset: 2px !important;
+}
+
+.stTabs [data-baseweb="tab-list"] {
+  border-bottom: 1px solid var(--fs-line);
+}
+
+.stTabs [data-baseweb="tab"],
+.stTabs [data-baseweb="tab"] * {
+  color: var(--fs-muted) !important;
+  font-family: var(--font-display) !important;
+  font-weight: 600 !important;
+}
+
+.stTabs [aria-selected="true"],
+.stTabs [aria-selected="true"] * {
+  color: var(--fs-ink) !important;
+}
+
+.stTabs [data-baseweb="tab-highlight"] {
+  background-color: var(--fs-accent) !important;
+}
+
+/* Navbar gana sobre CTAs globales (más específica + al final) */
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="secondary"],
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[data-testid="baseButton-secondary"] {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #6B7280 !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+}
+
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="secondary"] *,
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[data-testid="baseButton-secondary"] * {
+  color: #6B7280 !important;
+}
+
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[kind="primary"],
+div[data-testid="stHorizontalBlock"]:has(.fs-nav-logo) div.stButton > button[data-testid="baseButton-primary"] {
+  background: #EA580C !important;
+  border: none !important;
+  box-shadow: none !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  div.stButton > button:hover {
+    filter: none;
+  }
+}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Imprimir horario · FissileShift{% endblock %}
+{% block content %}
+  <style>
+    @media print {
+      .navbar, .no-print, .help-pop, .page-head .help-pop { display: none !important; }
+      .wrap { width: 100%; margin: 0; }
+      body { background: #fff; }
+    }
+  </style>
+
+  <div class="page-head">
+    <h1>{{ sucursal }} — Horario semanal</h1>
+  </div>
+
+  <div class="no-print btn-row">
+    <button class="btn btn-primary" type="button" onclick="window.print()">Imprimir / PDF</button>
+    <a class="btn btn-ghost" href="/horario">Volver</a>
+  </div>
+
+  {% if not plan %}
+    <div class="empty"><h3>No hay plan</h3></div>
+  {% else %}
+    <p class="muted">Costo: {{ plan.costo_label }} · Déficit: {{ plan.deficit_total }} · Estado: {{ plan.estado }}</p>
+    <div class="panel">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Empleado</th>
+            {% for d in dias %}<th>{{ d }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in grilla %}
+          <tr>
+            <td><strong>{{ row.nombre }}</strong></td>
+            {% for d in dias %}<td>{{ row.celdas.get(d, '—') }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endblock %}

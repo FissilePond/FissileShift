@@ -1,0 +1,19 @@
+empleado_id,nombre,contrato,horas_max_semana,costo_hora
+E01,Ana Ruiz,TC,48,55
+E02,Luis Mendoza,TC,48,55
+E03,Maria Soto,TC,48,58
+E04,Carlos Vega,TC,48,52
+E05,Sofia Herrera,TC,48,55
+E06,Diego Paredes,TC,48,60
+E07,Elena Navarro,TC,48,54
+E08,Jorge Salinas,TC,48,52
+E09,Patricia Leon,TC,48,56
+E10,Ricardo Campos,TC,48,55
+E11,Gabriela Rios,TC,48,53
+E12,Andres Molina,TC,48,57
+E13,Valeria Cruz,MT,24,48
+E14,Hector Dominguez,MT,24,48
+E15,Natalia Flores,MT,24,50
+E16,Omar Castillo,MT,24,47
+E17,Paula Reyes,MT,24,49
+E18,Bruno Ibarra,MT,24,48
