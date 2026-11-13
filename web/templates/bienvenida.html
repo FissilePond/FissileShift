@@ -7,27 +7,51 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/app.css?v=7" />
+  <link rel="stylesheet" href="/static/css/app.css?v=25" />
 </head>
 <body class="welcome-body">
-  <div class="welcome">
-    <div class="welcome-panel">
-      <p class="welcome-brand">FissileShift</p>
-      <h1>El horario de la semana,<br />sin armarlo a mano.</h1>
-      <p class="welcome-lead">
-        Para el encargado de <strong>{{ sucursal }}</strong>:
-        preparas los datos, generas el plan y lo revisas.
-      </p>
-      <ol class="welcome-steps">
-        <li><span>1</span> Preparar gente, necesidades y permisos</li>
-        <li><span>2</span> Generar el horario óptimo</li>
-        <li><span>3</span> Revisar, Excel o imprimir</li>
-      </ol>
-      <div class="welcome-actions">
-        <a class="btn btn-primary" href="/entrar">Entrar al panel</a>
-        <a class="btn btn-ghost welcome-ghost" href="/entrar">Saltar intro</a>
-      </div>
-    </div>
+  <div class="welcome-split">
+    <section class="welcome-copy">
+      <h1 class="welcome-title">FissileShift</h1>
+      <p class="welcome-sub">Horarios de tienda, sin armarlos a mano.</p>
+      <ul class="welcome-points">
+        <li>
+          <strong>Preparación</strong>
+          <span>Gente, necesidades y permisos de la semana</span>
+        </li>
+        <li>
+          <strong>Horario</strong>
+          <span>Genera el plan óptimo, compara y exporta</span>
+        </li>
+        <li>
+          <strong>Una sucursal</strong>
+          <span>Tu negocio queda listo en el panel</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="welcome-setup">
+      <p class="welcome-kicker">Empezar</p>
+      <h2 class="setup-title">Crea tu negocio</h2>
+      <p class="welcome-sub setup-sub">Ponle nombre a la sucursal. Luego entras al panel.</p>
+      {% if flash %}
+        <div class="flash {% if flash_error %}flash-error{% endif %}" style="margin-bottom:1rem;">{{ flash }}</div>
+      {% endif %}
+      <form class="setup-form" method="post" action="/negocio">
+        <label class="setup-label" for="nombre">Nombre del negocio</label>
+        <input
+          id="nombre"
+          name="nombre"
+          type="text"
+          required
+          maxlength="80"
+          value="{{ sucursal }}"
+          placeholder="Ej. Mercado Luna"
+          autocomplete="organization"
+        />
+        <button class="btn btn-primary btn-welcome" type="submit">Continuar</button>
+      </form>
+    </section>
   </div>
 </body>
 </html>

@@ -1,18 +1,41 @@
 {% extends "base.html" %}
-{% from "macros.html" import page_head %}
+{% from "macros.html" import page_head, modo_switch %}
 {% block title %}Ajustes · FissileShift{% endblock %}
 {% block content %}
-  {{ page_head("Ajustes", "Cosas de la tienda. Para el horario semanal usa Preparar y Horario.") }}
+  {{ page_head("Ajustes") }}
+
+  <section class="panel" style="margin-bottom:1rem;">
+    <h3>Modo del modelo</h3>
+    <p class="muted" style="margin-bottom:0.75rem;">Normal sigue el PDF del equipo. Simple es la versión reducida.</p>
+    <div class="modo-in-panel">
+      {{ modo_switch(modo, '/ajustes') }}
+    </div>
+  </section>
 
   <form method="post" action="/ajustes/sucursal" class="panel" style="margin-bottom:1rem;">
     <h3>Sucursal</h3>
     <p>
       <label class="muted" for="nombre">Nombre</label><br />
       <input id="nombre" name="nombre" value="{{ sucursal }}"
-             style="width:min(360px,100%);padding:0.5rem 0.65rem;border:1px solid var(--line);border-radius:8px;font:inherit;" />
+             style="width:min(360px,100%);padding:0.5rem 0.65rem;border:1px solid var(--line);border-radius:0;font:inherit;" />
     </p>
     <button class="btn btn-primary" type="submit">Guardar nombre</button>
   </form>
+
+  <section class="panel panel-actions" style="margin-bottom:1rem;">
+    <h3>Semana y proyecto</h3>
+    <p class="muted">Úsalos para la demo o si quieres empezar de cero.</p>
+    <div class="btn-row" style="margin-top:0.75rem;">
+      <form method="post" action="/ajustes/nuevo-horario" style="margin:0;"
+            onsubmit="return confirm('¿Borrar todos los horarios guardados (óptimo, referencia, importado)?');">
+        <button class="btn btn-ghost" type="submit">Nuevo horario</button>
+      </form>
+      <form method="post" action="/ajustes/reiniciar" style="margin:0;"
+            onsubmit="return confirm('¿Reiniciar TODO el proyecto? Vuelves a la bienvenida y se restauran los datos de demo.');">
+        <button class="btn btn-danger" type="submit">Reiniciar proyecto</button>
+      </form>
+    </div>
+  </section>
 
   <div class="panel">
     <h3>Parámetros del solver</h3>

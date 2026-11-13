@@ -41,7 +41,7 @@ def construir_heuristico_burdo(
     Asignación torpe a propósito:
     - prioriza gente cara
     - amontona fines de semana en los mismos
-    - respeta skills, bloqueos, 1 turno/día, horas máx y ≤6 días
+    - respeta skills, bloqueos, 1 turno/día, capacidad y ≤6 días
     """
     rng = random.Random(seed)
     I = list(datos.empleado_ids)
@@ -49,17 +49,15 @@ def construir_heuristico_burdo(
     T = list(datos.turno_ids)
     A = list(datos.area_ids)
 
-    # Caros primero (peor nómina)
-    I.sort(key=lambda i: (-datos.costo_hora(i), i))
-    # Turnos largos primero
+    I.sort(key=lambda i: (-datos.costo_asignacion(i, T[0] if T else "M"), i))
     T.sort(key=lambda t: (-datos.horas_turno(t), t))
 
     horas_usadas: dict[str, int] = {i: 0 for i in I}
+    turnos_usados: dict[str, int] = {i: 0 for i in I}
     dias_usados: dict[str, set[int]] = {i: set() for i in I}
-    ocupado: set[tuple[str, int]] = set()  # (empleado, dia)
+    ocupado: set[tuple[str, int]] = set()
     asignaciones: list[dict] = []
 
-    # Celdas con demanda, fines primero para inequidad fea
     celdas = [
         (d, t, a, int(datos.cobertura.get((d, t, a), 0)))
         for d in D
@@ -77,6 +75,11 @@ def construir_heuristico_burdo(
         )
     )
 
+    def _cabe(i: str, t: str) -> bool:
+        if datos.es_tienda:
+            return turnos_usados[i] < datos.turnos_max(i)
+        return horas_usadas[i] + datos.horas_turno(t) <= datos.horas_max(i)
+
     for d, t, a, req in celdas:
         faltan = req
         candidatos = [
@@ -86,21 +89,19 @@ def construir_heuristico_burdo(
             and datos.esta_disponible(i, d, t)
             and (i, d) not in ocupado
             and len(dias_usados[i]) < 6
-            and horas_usadas[i] + datos.horas_turno(t) <= datos.horas_max(i)
+            and _cabe(i, t)
         ]
-        # En finde, preferir quien ya tiene muchos findes (peor equidad)
         if datos.es_fin_semana(d):
             candidatos.sort(
                 key=lambda i: (
                     -sum(1 for dd in dias_usados[i] if datos.es_fin_semana(dd)),
-                    -datos.costo_hora(i),
+                    -datos.costo_asignacion(i, t),
                     i,
                 )
             )
         else:
-            candidatos.sort(key=lambda i: (-datos.costo_hora(i), i))
+            candidatos.sort(key=lambda i: (-datos.costo_asignacion(i, t), i))
 
-        # Pequeña mezcla para que no sea idéntico siempre
         cabeza = candidatos[: max(3, min(6, len(candidatos)))]
         rng.shuffle(cabeza)
         resto = candidatos[len(cabeza) :]
@@ -110,7 +111,7 @@ def construir_heuristico_burdo(
             if faltan <= 0:
                 break
             horas = datos.horas_turno(t)
-            costo = datos.costo_hora(i) * horas
+            costo = datos.costo_asignacion(i, t)
             asignaciones.append(
                 {
                     "empleado_id": i,
@@ -126,6 +127,7 @@ def construir_heuristico_burdo(
                 }
             )
             horas_usadas[i] += horas
+            turnos_usados[i] += 1
             dias_usados[i].add(d)
             ocupado.add((i, d))
             faltan -= 1

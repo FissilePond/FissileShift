@@ -1,0 +1,9 @@
+parametro,valor,descripcion
+lambda_cobertura,5000,Penalizacion por cada persona faltante (debe superar costo de un turno ~440)
+lambda_horas_extra,80,Penalizacion por cada hora extra
+lambda_inequidad,30,Penalizacion por desbalance de fines de semana (max-min)
+costo_hora_extra_factor,2.0,Recargo: hora extra = costo_hora * factor
+baseline_horas_extra_pct,12,Situacion actual: % de nomina en horas extra
+meta_horas_extra_pct,5,Meta con FissileShift
+baseline_horas_armado,7,Horas semanales armando horario a mano
+meta_horas_armado,1,Meta con FissileShift

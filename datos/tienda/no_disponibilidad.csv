@@ -1,0 +1,13 @@
+empleado_id,dia_id,turno_id,motivo
+E13,1,M,Estudia por la manana
+E13,2,M,Estudia por la manana
+E13,3,M,Estudia por la manana
+E13,4,M,Estudia por la manana
+E13,5,M,Estudia por la manana
+E14,6,T,Compromiso familiar
+E15,7,M,No disponible domingo manana
+E15,7,T,No disponible domingo tarde
+E16,3,T,Permiso medico parcial
+E09,1,M,Permiso personal
+E09,1,T,Permiso personal
+E18,6,M,Estudia sabado manana

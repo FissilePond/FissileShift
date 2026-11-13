@@ -1,11 +1,8 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_head %}
-{% block title %}Preparar · FissileShift{% endblock %}
+{% block title %}Personal · FissileShift{% endblock %}
 {% block content %}
-  {{ page_head(
-    "Preparar semana",
-    "Tres bloques de datos. Puedes guardar uno y salir; no hace falta completar los tres siempre."
-  ) }}
+  {{ page_head("Personal") }}
 
   <nav class="prep-steps" aria-label="Pasos de preparación">
     <a class="prep-step {% if paso == 1 %}on{% endif %}" href="/semana?paso=1">
@@ -33,8 +30,13 @@
               <th class="col-id">ID</th>
               <th class="col-nombre">Nombre</th>
               <th class="col-jornada">Jornada</th>
+              {% if modo_completo %}
               <th class="col-horas">Horas máx.</th>
               <th class="col-costo">Costo/h</th>
+              {% else %}
+              <th class="col-horas">Turnos/sem</th>
+              <th class="col-costo">Costo/turno</th>
+              {% endif %}
               {% for a in areas %}
               <th class="hab-col">{{ a.nombre }}</th>
               {% endfor %}
@@ -51,6 +53,7 @@
                   <option value="MT" {% if e.contrato == 'MT' %}selected{% endif %}>Medio T.</option>
                 </select>
               </td>
+              {% if modo_completo %}
               <td class="col-horas"><input type="number" name="horas_max_semana" min="1" max="60" value="{{ e.horas_max_semana }}" /></td>
               <td class="col-costo">
                 <div class="costo-wrap">
@@ -58,6 +61,15 @@
                   <input type="number" step="1" name="costo_hora" min="1" value="{{ e.costo_hora|int }}" />
                 </div>
               </td>
+              {% else %}
+              <td class="col-horas"><input type="number" name="turnos_max_semana" min="1" max="7" value="{{ e.turnos_max_semana }}" /></td>
+              <td class="col-costo">
+                <div class="costo-wrap">
+                  <span aria-hidden="true">$</span>
+                  <input type="number" step="1" name="costo_turno" min="1" value="{{ e.costo_turno|int }}" />
+                </div>
+              </td>
+              {% endif %}
               {% for a in areas %}
               <td class="check-cell">
                 <label title="{{ a.nombre }}">
@@ -81,6 +93,7 @@
                   <option value="MT">Medio T.</option>
                 </select>
               </td>
+              {% if modo_completo %}
               <td class="col-horas"><input type="number" name="horas_max_semana" min="1" max="60" value="48" /></td>
               <td class="col-costo">
                 <div class="costo-wrap">
@@ -88,6 +101,15 @@
                   <input type="number" step="1" name="costo_hora" min="1" value="50" />
                 </div>
               </td>
+              {% else %}
+              <td class="col-horas"><input type="number" name="turnos_max_semana" min="1" max="7" value="6" /></td>
+              <td class="col-costo">
+                <div class="costo-wrap">
+                  <span aria-hidden="true">$</span>
+                  <input type="number" step="1" name="costo_turno" min="1" value="400" />
+                </div>
+              </td>
+              {% endif %}
               {% for a in areas %}
               <td class="check-cell muted">—</td>
               {% endfor %}
@@ -104,7 +126,8 @@
   {% elif paso == 2 %}
     <form method="post" action="/semana/cobertura" class="panel panel-tight" id="form-cobertura">
       <h3>Gente que hace falta</h3>
-      <p class="muted">Elige el día. Pon cuántas personas por área y turno.</p>
+      {% if modo_completo %}
+      <p class="muted">Elige el día. Pon cuántas personas por área y turno (Mañana, Tarde, Noche).</p>
 
       <div class="dia-tabs" role="tablist">
         {% for dia in dias_matriz %}
@@ -155,12 +178,45 @@
         </table>
       </div>
       {% endfor %}
+      {% else %}
+      <p class="muted">Lunes a sábado — misma demanda cada día.</p>
+
+      <table class="data matriz-dia">
+        <thead>
+          <tr>
+            <th>Área</th>
+            {% for t in turnos %}<th>{{ t.nombre }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in areas %}
+          <tr>
+            <td><strong>{{ a.nombre }}</strong></td>
+            {% for t in turnos %}
+            <td>
+              <input type="hidden" name="turno_id" value="{{ t.turno_id }}" />
+              <input type="hidden" name="area_id" value="{{ a.area_id }}" />
+              <input
+                type="number"
+                name="requeridos"
+                min="0"
+                max="20"
+                value="{{ cob_map.get(a.area_id, {}).get(t.turno_id, 0) }}"
+              />
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
 
       <div class="btn-row sticky-actions">
         <a class="btn btn-ghost" href="/semana?paso=1">← Atrás</a>
         <button class="btn btn-primary" type="submit">Guardar y seguir →</button>
       </div>
     </form>
+    {% if modo_completo %}
     <script>
       (function () {
         const tabs = document.querySelectorAll("[data-dia-tab]");
@@ -178,6 +234,7 @@
         });
       })();
     </script>
+    {% endif %}
 
   {% else %}
     <form method="post" action="/semana/bloqueos" class="panel panel-tight" id="form-bloqueos">

@@ -1,66 +1,167 @@
 {% extends "base.html" %}
-{% from "macros.html" import page_head, camino, next_banner %}
-{% block title %}FissileShift · {{ sucursal }}{% endblock %}
+{% block title %}Inicio · FissileShift{% endblock %}
 {% block content %}
-  {{ page_head(sucursal, "Primero prepara. Luego genera. Al final revisas y exportas.") }}
-  {{ camino(etapa) }}
+  <div class="ops">
+    <div class="ops-main">
+      <section class="ops-status" aria-label="Estado de la semana">
+        <div class="ops-status-top">
+          <div class="ops-status-plan">
+            <p class="ops-kicker">Esta semana</p>
+            <h1 class="ops-status-title">{{ plan_label }}</h1>
+            <p class="ops-contexto muted">{{ contexto }}</p>
+          </div>
+          <div class="ops-cost">
+            <div class="label">Costo / semana</div>
+            <div class="value">{% if plan %}{{ plan.costo_label }}{% else %}—{% endif %}</div>
+          </div>
+        </div>
 
-  {% if not plan %}
-    {{ next_banner(
-      "Todavía no hay horario. Empieza por los datos de la semana.",
-      "/semana?paso=1",
-      "Empezar a preparar"
-    ) }}
-  {% else %}
-    <div class="status-note">
-      Hay un horario publicado{% if plan.costo_label %} · <strong>{{ plan.costo_label }}</strong>/semana{% endif %}.
-      Si cambias datos, vuelve a generar.
-    </div>
-  {% endif %}
+        <div class="ops-metrics">
+          <a class="ops-metric-box" href="/horario">
+            <span class="ops-metric-label">Huecos</span>
+            <span class="ops-metric-value">{% if plan %}{{ plan.deficit_total }}{% else %}—{% endif %}</span>
+          </a>
+          <a class="ops-metric-box" href="/horario">
+            <span class="ops-metric-label">Fines desiguales</span>
+            <span class="ops-metric-value">{% if plan %}{{ plan.inequidad_fines }}{% else %}—{% endif %}</span>
+          </a>
+          <a class="ops-metric-box" href="/horario">
+            <span class="ops-metric-label">Cobertura</span>
+            <span class="ops-metric-value">{% if cobertura_pct is not none %}{{ cobertura_pct }}%{% else %}—{% endif %}</span>
+          </a>
+        </div>
 
-  <section class="metrics">
-    <div class="metric metric-featured">
-      <div class="label">Último costo</div>
-      <div class="value">{% if plan %}{{ plan.costo_label }}{% else %}—{% endif %}</div>
-    </div>
-    <div class="metric">
-      <div class="label">Gente</div>
-      <div class="value">{{ resumen.empleados }}</div>
-    </div>
-    <div class="metric">
-      <div class="label">Permisos</div>
-      <div class="value">{{ resumen.bloqueos }}</div>
-    </div>
-    <div class="metric">
-      <div class="label">Áreas</div>
-      <div class="value">{{ resumen.areas }}</div>
-    </div>
-  </section>
+        <div class="ops-stats">
+          <div class="ops-stat">
+            <span class="ops-stat-value">{{ resumen.empleados }}</span>
+            <span class="ops-stat-label">personas</span>
+          </div>
+          <div class="ops-stat">
+            <span class="ops-stat-value">{{ resumen.areas }}</span>
+            <span class="ops-stat-label">áreas</span>
+          </div>
+          <div class="ops-stat">
+            <span class="ops-stat-value">{{ resumen.bloqueos }}</span>
+            <span class="ops-stat-label">permisos</span>
+          </div>
+          <div class="ops-stat">
+            <span class="ops-stat-value">{{ resumen.puestos_pedidos }}</span>
+            <span class="ops-stat-label">puestos pedidos</span>
+          </div>
+        </div>
+      </section>
 
-  <h2>¿Qué quieres hacer?</h2>
-  <section class="actions">
-    {% if plan %}
-    <div class="action-card action-primary">
-      <div class="title">Ver horario</div>
-      <p class="muted">Grilla, Excel o imprimir.</p>
-      <a class="btn btn-primary btn-block" href="/horario">Ir al horario</a>
+      <section class="ops-quick" aria-label="Accesos rápidos">
+        <h2 class="ops-section-label">Accesos rápidos</h2>
+        <div class="ops-tiles">
+          <a class="ops-tile" href="/semana?paso=1">
+            <span class="ops-tile-title">Personal</span>
+            <span class="ops-tile-desc">Gente y habilidades</span>
+          </a>
+          <a class="ops-tile" href="/semana?paso=2">
+            <span class="ops-tile-title">Necesidades</span>
+            <span class="ops-tile-desc">Cobertura por turno</span>
+          </a>
+          <a class="ops-tile" href="/semana?paso=3">
+            <span class="ops-tile-title">Permisos</span>
+            <span class="ops-tile-desc">Quién no puede</span>
+          </a>
+          <a class="ops-tile" href="/horario">
+            <span class="ops-tile-title">{% if plan %}Horario{% else %}Generar{% endif %}</span>
+            <span class="ops-tile-desc">{% if plan %}Ver plan y exportar{% else %}Armar el plan{% endif %}</span>
+          </a>
+        </div>
+      </section>
     </div>
-    <div class="action-card">
-      <div class="title">Cambiar datos</div>
-      <p class="muted">Gente, necesidades o permisos.</p>
-      <a class="btn btn-ghost btn-block" href="/semana?paso=1">Abrir Preparar</a>
-    </div>
-    {% else %}
-    <div class="action-card action-primary">
-      <div class="title">Preparar la semana</div>
-      <p class="muted">Quién trabaja, qué se necesita, quién no puede.</p>
-      <a class="btn btn-primary btn-block" href="/semana?paso=1">Ir a Preparar</a>
-    </div>
-    <div class="action-card">
-      <div class="title">Horario</div>
-      <p class="muted">Generar cuando los datos estén listos.</p>
-      <a class="btn btn-ghost btn-block" href="/horario">Ir a Horario</a>
-    </div>
-    {% endif %}
-  </section>
+
+    <aside class="ops-side" data-ops-side aria-label="Horario y pendientes">
+      <div class="ops-side-head">
+        <h2 class="ops-side-title" data-ops-side-title>Horario</h2>
+        <div class="ops-side-arrows">
+          <button type="button" class="ops-cycle-btn" data-ops-side-prev aria-label="Vista anterior">‹</button>
+          <button type="button" class="ops-cycle-btn" data-ops-side-next aria-label="Vista siguiente">›</button>
+        </div>
+      </div>
+
+      <div class="ops-side-panel is-active" data-ops-panel="horario" data-ops-title="Horario">
+        {% if preview_dias and preview_filas %}
+          <a class="ops-horario-hit" href="/horario" title="Abrir horario completo">
+            <div class="ops-mini-wrap">
+              <table class="ops-mini">
+                <thead>
+                  <tr>
+                    <th>Persona</th>
+                    {% for d in preview_dias %}<th>{{ d[:2] }}</th>{% endfor %}
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in preview_filas %}
+                  <tr>
+                    <td>{{ row.nombre }}</td>
+                    {% for d in preview_dias %}
+                    <td>{{ row.celdas.get(d, '—') }}</td>
+                    {% endfor %}
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </a>
+        {% else %}
+          <a class="ops-horario-hit ops-horario-empty" href="/horario">
+            <p class="muted ops-check-lead">Aún no hay horario generado.</p>
+            <span class="ops-side-cta">Ir a Horario</span>
+          </a>
+        {% endif %}
+      </div>
+
+      <div class="ops-side-panel" data-ops-panel="pendientes" data-ops-title="Pendientes" hidden>
+        {% if not pendientes %}
+          <p class="ops-check-done">Sin pendientes del horario.</p>
+          <a class="btn btn-ghost btn-block" href="/horario">Abrir Horario</a>
+        {% else %}
+          <ul class="ops-pend-list">
+            {% for item in pendientes %}
+            <li class="ops-pend nivel-{{ item.nivel }}">
+              <div class="ops-pend-text">
+                <span class="ops-pend-title">{{ item.titulo }}</span>
+                <span class="ops-pend-detalle">{{ item.detalle }}</span>
+              </div>
+              <a href="{{ item.href }}">{{ item.cta }}</a>
+            </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      var root = document.querySelector("[data-ops-side]");
+      if (!root) return;
+      var panels = Array.prototype.slice.call(root.querySelectorAll("[data-ops-panel]"));
+      var title = root.querySelector("[data-ops-side-title]");
+      var idx = 0;
+      function show(i) {
+        idx = (i + panels.length) % panels.length;
+        panels.forEach(function (p, n) {
+          var on = n === idx;
+          p.hidden = !on;
+          p.classList.toggle("is-active", on);
+        });
+        if (title) title.textContent = panels[idx].getAttribute("data-ops-title") || "";
+      }
+      root.querySelector("[data-ops-side-prev]").addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        show(idx - 1);
+      });
+      root.querySelector("[data-ops-side-next]").addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        show(idx + 1);
+      });
+    })();
+  </script>
 {% endblock %}

@@ -59,8 +59,7 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
     w_min = pulp.LpVariable("w_min", lowBound=0, cat="Integer")
 
     costo_nomina = pulp.lpSum(
-        datos.costo_hora(i) * datos.horas_turno(t) * x[i, d, t, a]
-        for (i, d, t, a) in indices
+        datos.costo_asignacion(i, t) * x[i, d, t, a] for (i, d, t, a) in indices
     )
     penal_cob = lambda1 * pulp.lpSum(u[d, t, a] for d in D for t in T for a in A)
     penal_eq = lambda3 * (w_max - w_min)
@@ -78,17 +77,25 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
                     f"cob_{d}_{t}_{a}",
                 )
 
-    # R2 horas máximas
-    for i in I:
-        modelo += (
-            pulp.lpSum(
-                datos.horas_turno(t) * x[i, d, t, a]
-                for (ii, d, t, a) in indices
-                if ii == i
+    # R2 capacidad: horas (completo) o turnos (tienda)
+    if datos.es_tienda:
+        for i in I:
+            modelo += (
+                pulp.lpSum(x[i, d, t, a] for (ii, d, t, a) in indices if ii == i)
+                <= datos.turnos_max(i),
+                f"turnos_{i}",
             )
-            <= datos.horas_max(i),
-            f"horas_{i}",
-        )
+    else:
+        for i in I:
+            modelo += (
+                pulp.lpSum(
+                    datos.horas_turno(t) * x[i, d, t, a]
+                    for (ii, d, t, a) in indices
+                    if ii == i
+                )
+                <= datos.horas_max(i),
+                f"horas_{i}",
+            )
 
     # R3 un turno por día
     for i in I:
@@ -105,7 +112,6 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
             trabaja_d = pulp.lpSum(
                 x[i, d, t, a] for t in T for a in A if (i, d, t, a) in x
             )
-            # trabaja_d ya es <= 1; sumar asignaciones del día cuenta como día trabajado
             dias_trabaja.append(trabaja_d)
         modelo += pulp.lpSum(dias_trabaja) <= 6, f"descanso_{i}"
 
@@ -159,7 +165,7 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
                     "area_id": a,
                     "area": datos.nombre_area(a),
                     "horas": datos.horas_turno(t),
-                    "costo": datos.costo_hora(i) * datos.horas_turno(t),
+                    "costo": datos.costo_asignacion(i, t),
                 }
             )
 
@@ -183,6 +189,7 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
 
     horas_por_empleado = []
     for i in I:
+        turnos_asig = sum(1 for row in asignaciones if row["empleado_id"] == i)
         horas = sum(row["horas"] for row in asignaciones if row["empleado_id"] == i)
         finde = sum(
             1
@@ -195,6 +202,8 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
                 "nombre": datos.nombre_empleado(i),
                 "contrato": datos.empleados.set_index("empleado_id").loc[i, "contrato"],
                 "horas_asignadas": horas,
+                "turnos_asignados": turnos_asig,
+                "turnos_max": datos.turnos_max(i),
                 "horas_max": datos.horas_max(i),
                 "turnos_fin_semana": finde,
             }

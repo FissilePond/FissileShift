@@ -41,6 +41,16 @@ def _flash(request: Request) -> tuple[str | None, bool]:
     return flash, err
 
 
+def _modo_ctx() -> dict:
+    modo = db.get_modo()
+    return {
+        "modo": modo,
+        "modo_completo": modo == db.MODO_COMPLETO,
+        "modo_tienda": modo == db.MODO_TIENDA,
+        "modo_label": "Normal" if modo == db.MODO_COMPLETO else "Simple",
+    }
+
+
 def _plan_view() -> dict | None:
     plan = db.plan_activo()
     if not plan:
@@ -152,16 +162,41 @@ def health():
 def bienvenida(request: Request):
     if request.cookies.get("fs_skip_welcome") == "1":
         return RedirectResponse(url="/", status_code=303)
+    flash, flash_error = _flash(request)
     return templates.TemplateResponse(
         request,
         "bienvenida.html",
-        {"sucursal": db.get_sucursal_nombre()},
+        {
+            "sucursal": db.get_sucursal_nombre(),
+            "flash": flash,
+            "flash_error": flash_error,
+        },
     )
 
 
 @app.get("/entrar")
 def entrar():
-    resp = RedirectResponse(url="/", status_code=303)
+    return RedirectResponse(url="/bienvenida", status_code=303)
+
+
+@app.get("/negocio", response_class=HTMLResponse)
+def negocio(request: Request):
+    # Misma pantalla unificada de bienvenida
+    qs = request.url.query
+    url = "/bienvenida" + (f"?{qs}" if qs else "")
+    return RedirectResponse(url=url, status_code=303)
+
+
+@app.post("/negocio")
+def negocio_guardar(nombre: str = Form(...)):
+    nombre = (nombre or "").strip()
+    if not nombre:
+        return RedirectResponse(
+            url="/bienvenida?error=1&flash=Escribe%20un%20nombre%20para%20el%20negocio.",
+            status_code=303,
+        )
+    db.set_sucursal_nombre(nombre)
+    resp = RedirectResponse(url="/?entrar=1", status_code=303)
     resp.set_cookie(
         "fs_skip_welcome",
         "1",
@@ -172,11 +207,189 @@ def entrar():
     return resp
 
 
+def _pendientes_horario(resumen: dict, plan: dict | None) -> list[dict]:
+    """Pendientes enfocados en el horario (no checklist genérica)."""
+    items: list[dict] = []
+    tiene_gente = resumen.get("empleados", 0) > 0
+    tiene_cobertura = resumen.get("celdas_con_demanda", 0) > 0
+    tiene_plan = bool(plan and plan.get("asignaciones"))
+
+    if not tiene_gente:
+        items.append(
+            {
+                "titulo": "Falta cargar personal",
+                "detalle": "Sin gente no se puede armar la semana.",
+                "href": "/semana?paso=1",
+                "cta": "Ir a Personal",
+                "nivel": "alto",
+            }
+        )
+    if not tiene_cobertura:
+        items.append(
+            {
+                "titulo": "Falta pedir cobertura",
+                "detalle": "Define cuánta gente necesitas por turno.",
+                "href": "/semana?paso=2",
+                "cta": "Necesidades",
+                "nivel": "alto",
+            }
+        )
+    if not tiene_plan:
+        items.append(
+            {
+                "titulo": "Falta generar el horario",
+                "detalle": "Cuando los datos estén listos, arma el plan.",
+                "href": "/horario",
+                "cta": "Ir a Horario",
+                "nivel": "alto",
+            }
+        )
+        return items
+
+    deficit = int(plan.get("deficit_total") or 0)
+    inequidad = int(plan.get("inequidad_fines") or 0)
+    etiq = (plan.get("etiqueta") or "optimo").lower()
+
+    if deficit > 0:
+        items.append(
+            {
+                "titulo": f"{deficit} hueco{'s' if deficit != 1 else ''} sin cubrir",
+                "detalle": "Hay puestos pedidos que nadie cubre.",
+                "href": "/horario",
+                "cta": "Ver huecos",
+                "nivel": "alto",
+            }
+        )
+    if inequidad > 1:
+        items.append(
+            {
+                "titulo": "Fines de semana desiguales",
+                "detalle": f"Diferencia de {inequidad} turnos entre personas.",
+                "href": "/horario",
+                "cta": "Revisar",
+                "nivel": "medio",
+            }
+        )
+    if etiq == "referencia":
+        items.append(
+            {
+                "titulo": "Solo hay referencia (burdo)",
+                "detalle": "Genera el óptimo para comparar y usar el mejor plan.",
+                "href": "/horario",
+                "cta": "Generar óptimo",
+                "nivel": "medio",
+            }
+        )
+    elif etiq == "importado":
+        items.append(
+            {
+                "titulo": "Estás viendo un importado",
+                "detalle": "Compara con el óptimo si ya lo generaste.",
+                "href": "/horario",
+                "cta": "Ver Horario",
+                "nivel": "bajo",
+            }
+        )
+    return items
+
+
+def _etiqueta_label(etiqueta: str | None) -> str:
+    etiq = (etiqueta or "optimo").lower()
+    if etiq == "referencia":
+        return "Referencia"
+    if etiq == "importado":
+        return "Importado"
+    return "Óptimo"
+
+
+def _planes_ciclo(activo_id: int | None) -> dict:
+    """Planes disponibles para flechas < > en Inicio."""
+    raw = db.planes_showdown()
+    orden = ("optimo", "referencia", "importado")
+    labels = {
+        "optimo": "Óptimo",
+        "referencia": "Referencia",
+        "importado": "Importado",
+    }
+    items = []
+    for key in orden:
+        p = raw.get(key)
+        if not p:
+            continue
+        items.append(
+            {
+                "plan_id": p["plan_id"],
+                "etiqueta": p["etiqueta"],
+                "label": labels.get(key, key),
+                "costo_label": p["costo_label"],
+                "deficit_total": p["deficit_total"],
+            }
+        )
+    if not items:
+        return {"items": [], "idx": 0, "prev": None, "next": None, "actual": None}
+    idx = 0
+    if activo_id is not None:
+        for i, it in enumerate(items):
+            if it["plan_id"] == activo_id:
+                idx = i
+                break
+    n = len(items)
+    return {
+        "items": items,
+        "idx": idx,
+        "prev": items[(idx - 1) % n] if n > 1 else None,
+        "next": items[(idx + 1) % n] if n > 1 else None,
+        "actual": items[idx],
+    }
+
+
 @app.get("/", response_class=HTMLResponse)
 def inicio(request: Request):
     resumen = db.resumen()
     plan = _plan_view()
     flash, flash_error = _flash(request)
+    enter_fade = request.query_params.get("entrar") == "1"
+    pendientes = _pendientes_horario(resumen, plan)
+    pedidos = int(resumen.get("puestos_pedidos") or 0)
+    deficit = int(plan["deficit_total"]) if plan else 0
+    cubiertos = max(0, pedidos - deficit) if plan else 0
+    cobertura_pct = round(100 * cubiertos / pedidos) if plan and pedidos > 0 else None
+    if plan:
+        etiq = (plan.get("etiqueta") or "optimo").lower()
+        plan_label = _etiqueta_label(etiq)
+        if etiq == "optimo" and deficit > 0:
+            contexto = "Menor costo posible · cobertura incompleta"
+        elif etiq == "optimo":
+            contexto = "Menor costo posible · cobertura completa"
+        elif etiq == "referencia":
+            contexto = "Horario burdo de comparación"
+        else:
+            contexto = "Horario cargado desde Excel"
+    elif resumen.get("empleados", 0) and resumen.get("celdas_con_demanda", 0):
+        plan_label = "Sin horario"
+        contexto = "Datos listos · falta generar"
+    else:
+        plan_label = "Sin horario"
+        contexto = "Empieza por Personal"
+    preview_dias, preview_filas = ([], [])
+    if plan:
+        preview_dias, preview_filas = _grilla(plan, "persona", html=False)
+        # Miniatura: primeras filas y celdas cortas
+        preview_filas = preview_filas[:14]
+        for row in preview_filas:
+            celdas = {}
+            for dia, txt in (row.get("celdas") or {}).items():
+                if not txt or txt == "—":
+                    celdas[dia] = "—"
+                else:
+                    # Solo iniciales de turno (M/T/N…) para que quepa
+                    bits = []
+                    for part in str(txt).split(" · "):
+                        bits.append(part.split("—")[0].strip()[:1] or "·")
+                    celdas[dia] = "".join(bits) if bits else "—"
+            row["celdas"] = celdas
+            nombre = row.get("nombre") or ""
+            row["nombre"] = nombre.split()[0] if nombre else nombre
     return templates.TemplateResponse(
         request,
         "inicio.html",
@@ -185,9 +398,17 @@ def inicio(request: Request):
             "sucursal": db.get_sucursal_nombre(),
             "resumen": resumen,
             "plan": plan,
-            "etapa": "none",
+            "plan_label": plan_label,
+            "pendientes": pendientes,
+            "contexto": contexto,
+            "cubiertos": cubiertos,
+            "cobertura_pct": cobertura_pct,
+            "preview_dias": preview_dias,
+            "preview_filas": preview_filas,
             "flash": flash,
             "flash_error": flash_error,
+            "enter_fade": enter_fade,
+            **_modo_ctx(),
         },
     )
 
@@ -197,12 +418,14 @@ def semana(request: Request, paso: int = 1):
     paso = min(max(paso, 1), 3)
     flash, flash_error = _flash(request)
     ctx: dict = {
-        "nav": "semana",
+        "nav": "personal",
         "paso": paso,
         "flash": flash,
         "flash_error": flash_error,
         "sucursal": db.get_sucursal_nombre(),
+        **_modo_ctx(),
     }
+    modo = ctx["modo"]
 
     db.asegurar_db()
     with db.connect() as con:
@@ -214,10 +437,6 @@ def semana(request: Request, paso: int = 1):
                 for r in con.execute("SELECT empleado_id, area_id FROM habilidades")
             }
         elif paso == 2:
-            dias_matriz = [
-                {"dia_id": int(r["dia_id"]), "nombre": r["nombre"]}
-                for r in con.execute("SELECT dia_id, nombre FROM dias ORDER BY dia_id")
-            ]
             orden_turno = {"M": 0, "T": 1, "N": 2}
             turnos = [
                 dict(r)
@@ -228,19 +447,34 @@ def semana(request: Request, paso: int = 1):
                 dict(r)
                 for r in con.execute("SELECT area_id, nombre FROM areas ORDER BY area_id")
             ]
-            # cob_map[dia_id][area_id][turno_id] = requeridos
-            cob_map: dict[int, dict[str, dict[str, int]]] = {}
-            for r in con.execute(
-                "SELECT dia_id, turno_id, area_id, requeridos FROM cobertura"
-            ):
-                d = int(r["dia_id"])
-                cob_map.setdefault(d, {}).setdefault(r["area_id"], {})[
-                    r["turno_id"]
-                ] = int(r["requeridos"])
-            ctx["dias_matriz"] = dias_matriz
             ctx["turnos"] = turnos
             ctx["areas"] = areas
-            ctx["cob_map"] = cob_map
+            if modo == db.MODO_COMPLETO:
+                dias_matriz = [
+                    {"dia_id": int(r["dia_id"]), "nombre": r["nombre"]}
+                    for r in con.execute(
+                        "SELECT dia_id, nombre FROM dias ORDER BY dia_id"
+                    )
+                ]
+                cob_map: dict[int, dict[str, dict[str, int]]] = {}
+                for r in con.execute(
+                    "SELECT dia_id, turno_id, area_id, requeridos FROM cobertura"
+                ):
+                    d = int(r["dia_id"])
+                    cob_map.setdefault(d, {}).setdefault(r["area_id"], {})[
+                        r["turno_id"]
+                    ] = int(r["requeridos"])
+                ctx["dias_matriz"] = dias_matriz
+                ctx["cob_map"] = cob_map
+            else:
+                cob_map_t: dict[str, dict[str, int]] = {}
+                for r in con.execute(
+                    "SELECT dia_id, turno_id, area_id, requeridos FROM cobertura WHERE dia_id = 1"
+                ):
+                    cob_map_t.setdefault(r["area_id"], {})[r["turno_id"]] = int(
+                        r["requeridos"]
+                    )
+                ctx["cob_map"] = cob_map_t
         else:
             empleados = [dict(r) for r in con.execute("SELECT * FROM empleados")]
             dias = [dict(r) for r in con.execute("SELECT * FROM dias ORDER BY dia_id")]
@@ -277,24 +511,45 @@ def semana(request: Request, paso: int = 1):
 async def guardar_plantilla(request: Request):
     form = await request.form()
     empleados = []
-    for eid, nombre, contrato, horas, costo in zip(
-        form.getlist("empleado_id"),
-        form.getlist("nombre"),
-        form.getlist("contrato"),
-        form.getlist("horas_max_semana"),
-        form.getlist("costo_hora"),
-    ):
-        if not str(eid).strip():
-            continue
-        empleados.append(
-            {
-                "empleado_id": str(eid).strip(),
-                "nombre": str(nombre).strip(),
-                "contrato": str(contrato).strip(),
-                "horas_max_semana": horas,
-                "costo_hora": costo,
-            }
-        )
+    modo = db.get_modo()
+    if modo == db.MODO_COMPLETO:
+        for eid, nombre, contrato, horas, costo in zip(
+            form.getlist("empleado_id"),
+            form.getlist("nombre"),
+            form.getlist("contrato"),
+            form.getlist("horas_max_semana"),
+            form.getlist("costo_hora"),
+        ):
+            if not str(eid).strip():
+                continue
+            empleados.append(
+                {
+                    "empleado_id": str(eid).strip(),
+                    "nombre": str(nombre).strip(),
+                    "contrato": str(contrato).strip(),
+                    "horas_max_semana": horas,
+                    "costo_hora": costo,
+                }
+            )
+    else:
+        for eid, nombre, contrato, turnos, costo in zip(
+            form.getlist("empleado_id"),
+            form.getlist("nombre"),
+            form.getlist("contrato"),
+            form.getlist("turnos_max_semana"),
+            form.getlist("costo_turno"),
+        ):
+            if not str(eid).strip():
+                continue
+            empleados.append(
+                {
+                    "empleado_id": str(eid).strip(),
+                    "nombre": str(nombre).strip(),
+                    "contrato": str(contrato).strip(),
+                    "turnos_max_semana": turnos,
+                    "costo_turno": costo,
+                }
+            )
     if not empleados:
         return RedirectResponse(
             url="/semana?paso=1&error=1&flash=La%20plantilla%20no%20puede%20quedar%20vac%C3%ADa.",
@@ -329,23 +584,56 @@ async def guardar_plantilla(request: Request):
 async def guardar_cobertura(request: Request):
     form = await request.form()
     rows = []
-    for d, t, a, r in zip(
-        form.getlist("dia_id"),
-        form.getlist("turno_id"),
-        form.getlist("area_id"),
-        form.getlist("requeridos"),
-    ):
-        rows.append(
-            {
-                "dia_id": int(d),
-                "turno_id": str(t),
-                "area_id": str(a),
-                "requeridos": int(r),
-            }
-        )
+    if db.get_modo() == db.MODO_COMPLETO:
+        for d, t, a, r in zip(
+            form.getlist("dia_id"),
+            form.getlist("turno_id"),
+            form.getlist("area_id"),
+            form.getlist("requeridos"),
+        ):
+            rows.append(
+                {
+                    "dia_id": int(d),
+                    "turno_id": str(t),
+                    "area_id": str(a),
+                    "requeridos": int(r),
+                }
+            )
+    else:
+        for t, a, r in zip(
+            form.getlist("turno_id"),
+            form.getlist("area_id"),
+            form.getlist("requeridos"),
+        ):
+            for d in range(1, 8):
+                rows.append(
+                    {
+                        "dia_id": d,
+                        "turno_id": str(t),
+                        "area_id": str(a),
+                        "requeridos": int(r),
+                    }
+                )
     db.guardar_cobertura_rows(rows)
     return RedirectResponse(
         url="/semana?paso=3&flash=Cobertura%20guardada.", status_code=303
+    )
+
+
+@app.post("/modo")
+async def cambiar_modo(request: Request):
+    form = await request.form()
+    modo = str(form.get("modo") or db.DEFAULT_MODO)
+    siguiente = str(form.get("siguiente") or "/ajustes")
+    if not siguiente.startswith("/"):
+        siguiente = "/ajustes"
+    db.set_modo(modo)
+    label = "Normal" if db.normalizar_modo(modo) == db.MODO_COMPLETO else "Simple"
+    from urllib.parse import quote
+
+    return RedirectResponse(
+        url=f"{siguiente.split('?')[0]}?flash={quote('Modo ' + label + ' activo. Datos demo recargados.')}",
+        status_code=303,
     )
 
 
@@ -415,11 +703,11 @@ def horario(request: Request, vista: str = "persona"):
             "vista": vista,
             "dias": dias,
             "grilla": grilla,
-            "etapa": "revisar" if plan else "generar",
             "flash": flash,
             "flash_error": flash_error,
             "sucursal": db.get_sucursal_nombre(),
             "showdown": showdown,
+            **_modo_ctx(),
         },
     )
 
@@ -467,13 +755,20 @@ def horario_burdo():
 
 
 @app.post("/horario/activar/{plan_id}")
-def horario_activar(plan_id: int):
+def horario_activar(plan_id: int, siguiente: str = Form("/horario")):
     if not db.activar_plan(plan_id):
+        dest = "/horario" if not siguiente.startswith("/") else siguiente.split("?")[0]
         return RedirectResponse(
-            url="/horario?error=1&flash=No%20se%20encontr%C3%B3%20ese%20plan.",
+            url=f"{dest}?error=1&flash=No%20se%20encontr%C3%B3%20ese%20plan.",
             status_code=303,
         )
-    return RedirectResponse(url="/horario?flash=Viendo%20ese%20plan.", status_code=303)
+    dest = siguiente if siguiente.startswith("/") else "/horario"
+    if dest.rstrip("/") == "" or dest == "/":
+        return RedirectResponse(url="/", status_code=303)
+    return RedirectResponse(
+        url=f"{dest}?flash=Viendo%20ese%20plan.",
+        status_code=303,
+    )
 
 
 @app.post("/horario/importar")
@@ -569,6 +864,7 @@ def ajustes(request: Request):
             "parametros": db.filas("parametros"),
             "flash": flash,
             "flash_error": flash_error,
+            **_modo_ctx(),
         },
     )
 
@@ -579,3 +875,28 @@ def guardar_nombre(nombre: str = Form(...)):
     return RedirectResponse(
         url="/ajustes?flash=Nombre%20guardado.", status_code=303
     )
+
+
+def _nuevo_horario_resp() -> RedirectResponse:
+    db.borrar_planes()
+    return RedirectResponse(
+        url="/horario?flash=Horario%20nuevo.%20Genera%20otra%20vez%20cuando%20quieras.",
+        status_code=303,
+    )
+
+
+def _reiniciar_resp() -> RedirectResponse:
+    db.reiniciar_proyecto()
+    resp = RedirectResponse(url="/bienvenida", status_code=303)
+    resp.delete_cookie("fs_skip_welcome", path="/")
+    return resp
+
+
+@app.api_route("/ajustes/nuevo-horario", methods=["GET", "POST"])
+def ajustes_nuevo_horario():
+    return _nuevo_horario_resp()
+
+
+@app.api_route("/ajustes/reiniciar", methods=["GET", "POST"])
+def ajustes_reiniciar():
+    return _reiniciar_resp()

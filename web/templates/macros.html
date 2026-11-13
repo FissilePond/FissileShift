@@ -1,46 +1,46 @@
-{% macro page_head(titulo, ayuda) %}
+{% macro page_head(titulo, ayuda=none) %}
   <div class="page-head">
     <h1>{{ titulo }}</h1>
+    {% if ayuda %}
     <details class="help-pop">
       <summary class="help-btn" aria-label="Ayuda" title="Ayuda">?</summary>
       <div class="help-panel">{{ ayuda }}</div>
     </details>
+    {% endif %}
   </div>
 {% endmacro %}
 
-{% macro camino(etapa) %}
-  {# etapa: none | preparar | generar | revisar #}
-  <nav class="camino" aria-label="Flujo de la semana" data-etapa="{{ etapa }}">
-    <ol class="camino-track">
-      <li class="camino-paso {% if etapa == 'preparar' %}on{% elif etapa in ('generar', 'revisar') %}done{% endif %}">
-        <a href="/semana?paso=1">
-          <span class="num" aria-hidden="true">1</span>
-          <span class="meta">
-            <span class="txt">Preparar</span>
-            <span class="hint">Datos de la semana</span>
-          </span>
-        </a>
-      </li>
-      <li class="camino-paso {% if etapa == 'generar' %}on{% elif etapa == 'revisar' %}done{% endif %}">
-        <a href="/horario">
-          <span class="num" aria-hidden="true">2</span>
-          <span class="meta">
-            <span class="txt">Generar</span>
-            <span class="hint">Armar el horario</span>
-          </span>
-        </a>
-      </li>
-      <li class="camino-paso {% if etapa == 'revisar' %}on{% endif %}">
-        <a href="/horario">
-          <span class="num" aria-hidden="true">3</span>
-          <span class="meta">
-            <span class="txt">Revisar</span>
-            <span class="hint">Ver y exportar</span>
-          </span>
-        </a>
-      </li>
-    </ol>
-  </nav>
+{% macro modo_switch(modo, siguiente='/ajustes') %}
+  <form method="post" action="/modo" class="modo-switch" aria-label="Modo del modelo"
+        onsubmit="return confirm('Cambiar de modo recarga los datos demo de ese perfil y borra los horarios guardados. ¿Continuar?');">
+    <input type="hidden" name="siguiente" value="{{ siguiente }}" />
+    <span class="modo-label">Modelo</span>
+    <div class="modo-seg" role="group">
+      <button
+        type="submit"
+        name="modo"
+        value="completo"
+        class="modo-opt {% if modo == 'completo' %}on{% endif %}"
+        {% if modo == 'completo' %}aria-current="true"{% endif %}
+        title="Modelo del PDF del equipo"
+      >Normal</button>
+      <button
+        type="submit"
+        name="modo"
+        value="tienda"
+        class="modo-opt {% if modo == 'tienda' %}on{% endif %}"
+        {% if modo == 'tienda' %}aria-current="true"{% endif %}
+        title="Versión simplificada"
+      >Simple</button>
+    </div>
+    <p class="muted modo-hint">
+      {% if modo == 'completo' %}
+        Normal · 4 áreas · M/T/Noche · horas y $/h
+      {% else %}
+        Simple · 3 áreas · 2 turnos · turnos/sem y $/turno
+      {% endif %}
+    </p>
+  </form>
 {% endmacro %}
 
 {% macro next_banner(texto, href, cta) %}

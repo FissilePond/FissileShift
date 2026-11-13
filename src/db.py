@@ -13,15 +13,25 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = ROOT / "datos" / "fissileshift.db"
-CSV_DIR = ROOT / "datos"
-CONFIG_JSON = ROOT / "datos" / "sucursal.json"
+DATOS_ROOT = ROOT / "datos"
+CONFIG_JSON = DATOS_ROOT / "sucursal.json"
+MODO_JSON = DATOS_ROOT / "modo.json"
+
+MODO_COMPLETO = "completo"
+MODO_TIENDA = "tienda"
+MODOS_OK = (MODO_COMPLETO, MODO_TIENDA)
+DEFAULT_MODO = MODO_COMPLETO
+
+# Compat: algunos imports viejos
+CSV_DIR = DATOS_ROOT
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sucursal (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   nombre TEXT NOT NULL,
   color_primario TEXT,
-  color_acento TEXT
+  color_acento TEXT,
+  modo_modelo TEXT NOT NULL DEFAULT 'completo'
 );
 
 CREATE TABLE IF NOT EXISTS empleados (
@@ -29,7 +39,9 @@ CREATE TABLE IF NOT EXISTS empleados (
   nombre TEXT NOT NULL,
   contrato TEXT NOT NULL,
   horas_max_semana INTEGER NOT NULL,
-  costo_hora REAL NOT NULL
+  costo_hora REAL NOT NULL,
+  turnos_max_semana INTEGER NOT NULL,
+  costo_turno REAL NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS areas (
@@ -112,6 +124,35 @@ CREATE TABLE IF NOT EXISTS asignaciones (
 """
 
 
+def normalizar_modo(modo: str | None) -> str:
+    m = (modo or DEFAULT_MODO).strip().lower()
+    return m if m in MODOS_OK else DEFAULT_MODO
+
+
+def leer_modo_preferido() -> str:
+    if MODO_JSON.exists():
+        try:
+            raw = json.loads(MODO_JSON.read_text(encoding="utf-8"))
+            return normalizar_modo(raw.get("modo"))
+        except (OSError, json.JSONDecodeError, TypeError):
+            pass
+    return DEFAULT_MODO
+
+
+def escribir_modo_preferido(modo: str) -> str:
+    modo = normalizar_modo(modo)
+    MODO_JSON.parent.mkdir(parents=True, exist_ok=True)
+    MODO_JSON.write_text(
+        json.dumps({"modo": modo}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return modo
+
+
+def csv_dir(modo: str | None = None) -> Path:
+    return DATOS_ROOT / normalizar_modo(modo or leer_modo_preferido())
+
+
 def connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PATH, timeout=5)
@@ -133,8 +174,62 @@ def db_tiene_datos() -> bool:
         return n > 0
 
 
-def migrar_csv_a_sqlite(forzar: bool = False) -> None:
-    """Carga inicial desde CSV si la DB está vacía (o si forzar=True)."""
+def _empleado_desde_csv(r: dict) -> tuple:
+    """Rellena horas/costo_hora y turnos/costo_turno desde cualquier CSV."""
+    contrato = str(r.get("contrato", "TC")).strip().upper()
+    if contrato not in ("TC", "MT"):
+        contrato = "TC"
+
+    horas = r.get("horas_max_semana")
+    turnos = r.get("turnos_max_semana")
+    costo_h = r.get("costo_hora")
+    costo_t = r.get("costo_turno")
+
+    if horas is not None and str(horas).strip() != "":
+        horas_i = int(float(horas))
+    elif turnos is not None and str(turnos).strip() != "":
+        turnos_i = int(float(turnos))
+        horas_i = turnos_i * 8
+    else:
+        horas_i = 48 if contrato == "TC" else 24
+
+    if turnos is not None and str(turnos).strip() != "":
+        turnos_i = int(float(turnos))
+        if turnos_i >= 24:  # vino horas por error
+            turnos_i = 6 if contrato == "TC" else 3
+    else:
+        turnos_i = max(1, horas_i // 8)
+
+    if costo_h is not None and str(costo_h).strip() != "":
+        costo_h_f = float(costo_h)
+    elif costo_t is not None and str(costo_t).strip() != "":
+        costo_h_f = float(costo_t) / 8.0
+    else:
+        costo_h_f = 50.0
+
+    if costo_t is not None and str(costo_t).strip() != "":
+        costo_t_f = float(costo_t)
+    else:
+        costo_t_f = costo_h_f * 8.0
+
+    return (
+        str(r["empleado_id"]).strip(),
+        str(r.get("nombre", "")).strip() or str(r["empleado_id"]).strip(),
+        contrato,
+        horas_i,
+        costo_h_f,
+        turnos_i,
+        costo_t_f,
+    )
+
+
+def migrar_csv_a_sqlite(forzar: bool = False, modo: str | None = None) -> None:
+    """Carga inicial desde CSV del modo activo (o si forzar=True)."""
+    modo = escribir_modo_preferido(modo or leer_modo_preferido())
+    carpeta = csv_dir(modo)
+    if not carpeta.is_dir():
+        raise FileNotFoundError(f"No hay datos para el modo '{modo}': {carpeta}")
+
     init_db()
     if db_tiene_datos() and not forzar:
         return
@@ -162,24 +257,22 @@ def migrar_csv_a_sqlite(forzar: bool = False) -> None:
                 "nombre", nombre
             )
         con.execute(
-            "INSERT OR REPLACE INTO sucursal (id, nombre, color_primario, color_acento) VALUES (1, ?, ?, ?)",
-            (nombre, "#0F1C2E", "#EA580C"),
+            """
+            INSERT OR REPLACE INTO sucursal
+              (id, nombre, color_primario, color_acento, modo_modelo)
+            VALUES (1, ?, ?, ?, ?)
+            """,
+            (nombre, "#0F1C2E", "#EA580C", modo),
         )
 
-        def _csv(nombre: str) -> list[dict[str, str]]:
-            with (CSV_DIR / nombre).open(encoding="utf-8", newline="") as f:
+        def _csv(nombre_csv: str) -> list[dict[str, str]]:
+            with (carpeta / nombre_csv).open(encoding="utf-8", newline="") as f:
                 return list(csv.DictReader(f))
 
         for r in _csv("empleados.csv"):
             con.execute(
-                "INSERT INTO empleados VALUES (?,?,?,?,?)",
-                (
-                    r["empleado_id"],
-                    r["nombre"],
-                    r["contrato"],
-                    int(r["horas_max_semana"]),
-                    float(r["costo_hora"]),
-                ),
+                "INSERT INTO empleados VALUES (?,?,?,?,?,?,?)",
+                _empleado_desde_csv(r),
             )
 
         for r in _csv("areas.csv"):
@@ -232,16 +325,69 @@ def migrar_csv_a_sqlite(forzar: bool = False) -> None:
 _DB_LISTA = False
 
 
+class _EsquemaObsoleto(Exception):
+    """Señal interna: hay que recrear la DB desde CSV."""
+
+
+def _borrar_archivo_db() -> None:
+    for p in (DB_PATH, Path(str(DB_PATH) + "-wal"), Path(str(DB_PATH) + "-shm")):
+        if p.exists():
+            try:
+                p.unlink()
+            except PermissionError:
+                # WAL abierto: vaciar tablas en su lugar
+                pass
+
+
+def _recrear_schema() -> None:
+    """Elimina tablas (o el archivo) y vuelve a crear el SCHEMA actual."""
+    _borrar_archivo_db()
+    if DB_PATH.exists():
+        with connect() as con:
+            con.executescript(
+                """
+                PRAGMA foreign_keys = OFF;
+                DROP TABLE IF EXISTS asignaciones;
+                DROP TABLE IF EXISTS planes;
+                DROP TABLE IF EXISTS no_disponibilidad;
+                DROP TABLE IF EXISTS cobertura;
+                DROP TABLE IF EXISTS habilidades;
+                DROP TABLE IF EXISTS empleados;
+                DROP TABLE IF EXISTS areas;
+                DROP TABLE IF EXISTS turnos;
+                DROP TABLE IF EXISTS dias;
+                DROP TABLE IF EXISTS parametros;
+                DROP TABLE IF EXISTS sucursal;
+                PRAGMA foreign_keys = ON;
+                """
+            )
+            con.commit()
+    init_db()
+
+
 def _migrar_esquema(con: sqlite3.Connection) -> None:
-    cols = {r[1] for r in con.execute("PRAGMA table_info(planes)")}
-    if "etiqueta" not in cols:
+    cols_planes = {r[1] for r in con.execute("PRAGMA table_info(planes)")}
+    if "etiqueta" not in cols_planes:
         con.execute(
             "ALTER TABLE planes ADD COLUMN etiqueta TEXT NOT NULL DEFAULT 'optimo'"
         )
-        # Planes Optimal previos → etiqueta optimo; resto se deja en optimo por defecto
         con.execute(
             "UPDATE planes SET etiqueta = 'optimo' WHERE etiqueta IS NULL OR etiqueta = ''"
         )
+
+    cols_suc = {r[1] for r in con.execute("PRAGMA table_info(sucursal)")}
+    if "modo_modelo" not in cols_suc:
+        raise _EsquemaObsoleto()
+
+    cols_emp = {r[1] for r in con.execute("PRAGMA table_info(empleados)")}
+    needed = {
+        "horas_max_semana",
+        "costo_hora",
+        "turnos_max_semana",
+        "costo_turno",
+    }
+    if cols_emp and not needed.issubset(cols_emp):
+        raise _EsquemaObsoleto()
 
 
 def asegurar_db() -> None:
@@ -250,15 +396,50 @@ def asegurar_db() -> None:
         return
     init_db()
     if not db_tiene_datos():
-        migrar_csv_a_sqlite()
-    with connect() as con:
-        _migrar_esquema(con)
-        con.commit()
+        migrar_csv_a_sqlite(forzar=True, modo=leer_modo_preferido())
+    try:
+        with connect() as con:
+            _migrar_esquema(con)
+            con.commit()
+    except _EsquemaObsoleto:
+        _recrear_schema()
+        migrar_csv_a_sqlite(forzar=True, modo=leer_modo_preferido())
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
         con.execute("PRAGMA synchronous = NORMAL")
         con.execute("PRAGMA temp_store = MEMORY")
     _DB_LISTA = True
+
+
+def get_modo() -> str:
+    asegurar_db()
+    with connect() as con:
+        row = con.execute("SELECT modo_modelo FROM sucursal WHERE id = 1").fetchone()
+        if row and row["modo_modelo"]:
+            return normalizar_modo(row["modo_modelo"])
+    return leer_modo_preferido()
+
+
+def set_modo(modo: str) -> str:
+    """Cambia perfil Normal/Simple, remigra CSV y limpia planes."""
+    global _DB_LISTA
+    modo = normalizar_modo(modo)
+    actual = None
+    try:
+        if DB_PATH.exists() and db_tiene_datos():
+            actual = get_modo()
+    except Exception:
+        actual = None
+    if actual == modo:
+        escribir_modo_preferido(modo)
+        return modo
+
+    _DB_LISTA = False
+    _recrear_schema()
+    migrar_csv_a_sqlite(forzar=True, modo=modo)
+    _DB_LISTA = False
+    asegurar_db()
+    return modo
 
 
 def tabla(nombre: str):
@@ -288,9 +469,9 @@ def set_sucursal_nombre(nombre: str) -> None:
     asegurar_db()
     with connect() as con:
         con.execute(
-            "INSERT INTO sucursal (id, nombre) VALUES (1, ?) "
+            "INSERT INTO sucursal (id, nombre, modo_modelo) VALUES (1, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET nombre = excluded.nombre",
-            (nombre.strip() or "Mercado Luna",),
+            (nombre.strip() or "Mercado Luna", get_modo()),
         )
         con.commit()
 
@@ -311,6 +492,12 @@ def resumen() -> dict[str, int]:
         turnos = con.execute("SELECT COUNT(*) c FROM turnos").fetchone()["c"]
         bloq = con.execute("SELECT COUNT(*) c FROM no_disponibilidad").fetchone()["c"]
         cob = con.execute("SELECT COUNT(*) c FROM cobertura").fetchone()["c"]
+        cob_ped = con.execute(
+            "SELECT COUNT(*) c FROM cobertura WHERE requeridos > 0"
+        ).fetchone()["c"]
+        cob_req = con.execute(
+            "SELECT COALESCE(SUM(requeridos), 0) s FROM cobertura"
+        ).fetchone()["s"]
     return {
         "empleados": int(emp_row["emp"] or 0),
         "tiempo_completo": int(emp_row["tc"] or 0),
@@ -319,6 +506,8 @@ def resumen() -> dict[str, int]:
         "turnos": turnos,
         "bloqueos": bloq,
         "celdas_cobertura": cob,
+        "celdas_con_demanda": int(cob_ped or 0),
+        "puestos_pedidos": int(cob_req or 0),
     }
 
 
@@ -336,32 +525,20 @@ def guardar_cobertura_rows(rows: list[dict]) -> None:
 
 def guardar_empleados_rows(rows: list[dict]) -> None:
     asegurar_db()
-    limpios: list[dict] = []
+    limpios: list[tuple] = []
     ids: set[str] = set()
     for r in rows:
         eid = str(r.get("empleado_id", "")).strip()
         if not eid or eid in ids:
             continue
-        contrato = str(r.get("contrato", "TC")).strip().upper()
-        if contrato not in ("TC", "MT"):
-            contrato = "TC"
-        horas = int(r.get("horas_max_semana") or (48 if contrato == "TC" else 24))
-        limpios.append(
-            {
-                "empleado_id": eid,
-                "nombre": str(r.get("nombre", "")).strip() or eid,
-                "contrato": contrato,
-                "horas_max_semana": horas,
-                "costo_hora": float(r.get("costo_hora") or 50),
-            }
-        )
+        fila = _empleado_desde_csv({**r, "empleado_id": eid})
+        limpios.append(fila)
         ids.add(eid)
 
     if not limpios:
         raise ValueError("La plantilla no puede quedar vacía.")
 
     with connect() as con:
-        # Dependientes primero (FK / integridad)
         con.execute("DELETE FROM habilidades")
         placeholders = ",".join("?" for _ in ids)
         con.execute(
@@ -369,17 +546,8 @@ def guardar_empleados_rows(rows: list[dict]) -> None:
             tuple(ids),
         )
         con.execute("DELETE FROM empleados")
-        for r in limpios:
-            con.execute(
-                "INSERT INTO empleados VALUES (?,?,?,?,?)",
-                (
-                    r["empleado_id"],
-                    r["nombre"],
-                    r["contrato"],
-                    r["horas_max_semana"],
-                    r["costo_hora"],
-                ),
-            )
+        for fila in limpios:
+            con.execute("INSERT INTO empleados VALUES (?,?,?,?,?,?,?)", fila)
         con.commit()
 
 
@@ -573,3 +741,35 @@ def planes_showdown() -> dict[str, dict | None]:
         "referencia": plan_por_etiqueta("referencia"),
         "importado": plan_por_etiqueta("importado"),
     }
+
+
+def borrar_planes() -> None:
+    """Quita todos los horarios guardados (óptimo, referencia, importado)."""
+    asegurar_db()
+    with connect() as con:
+        con.execute("DELETE FROM asignaciones")
+        con.execute("DELETE FROM planes")
+        con.commit()
+
+
+def reiniciar_proyecto() -> None:
+    """Vuelve a datos CSV del modo activo y limpia planes."""
+    global _DB_LISTA
+    modo = leer_modo_preferido()
+    try:
+        if DB_PATH.exists() and db_tiene_datos():
+            with connect() as con:
+                cols = {r[1] for r in con.execute("PRAGMA table_info(sucursal)")}
+                if "modo_modelo" in cols:
+                    row = con.execute(
+                        "SELECT modo_modelo FROM sucursal WHERE id = 1"
+                    ).fetchone()
+                    if row and row["modo_modelo"]:
+                        modo = normalizar_modo(row["modo_modelo"])
+    except Exception:
+        pass
+    _DB_LISTA = False
+    _recrear_schema()
+    migrar_csv_a_sqlite(forzar=True, modo=modo)
+    _DB_LISTA = False
+    asegurar_db()

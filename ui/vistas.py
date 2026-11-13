@@ -144,6 +144,8 @@ def _editor_plantilla(t: dict[str, pd.DataFrame]) -> None:
                 "contrato": st.column_config.SelectboxColumn("Contrato", options=["TC", "MT"]),
                 "horas_max_semana": st.column_config.NumberColumn("Horas máx.", min_value=1, max_value=60),
                 "costo_hora": st.column_config.NumberColumn("Costo / hora", min_value=1, format="%.0f"),
+                "turnos_max_semana": st.column_config.NumberColumn("Turnos/sem", min_value=1, max_value=7),
+                "costo_turno": st.column_config.NumberColumn("Costo / turno", min_value=1, format="%.0f"),
             },
             key="prep_empleados",
         )

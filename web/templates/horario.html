@@ -1,12 +1,8 @@
 {% extends "base.html" %}
-{% from "macros.html" import page_head, camino %}
+{% from "macros.html" import page_head %}
 {% block title %}Horario · FissileShift{% endblock %}
 {% block content %}
-  {{ page_head(
-    "Horario",
-    "Aquí generas el plan. Si cambiaste gente, necesidades o bloqueos, vuelve a generar."
-  ) }}
-  {{ camino(etapa) }}
+  {{ page_head("Horario") }}
 
   <div class="btn-row" id="generar">
     <form method="post" action="/optimizar" style="margin:0;">
@@ -21,6 +17,10 @@
       <a class="btn btn-ghost" href="/horario/excel">Descargar Excel</a>
       <a class="btn btn-ghost" href="/horario/imprimir">Imprimir / PDF</a>
       <a class="btn btn-ghost" href="/semana?paso=1">Cambiar datos</a>
+      <form method="post" action="/ajustes/nuevo-horario" style="margin:0;"
+            onsubmit="return confirm('¿Borrar los horarios guardados y empezar de nuevo?');">
+        <button class="btn btn-ghost" type="submit">Nuevo horario</button>
+      </form>
     {% else %}
       <a class="btn btn-ghost" href="/semana?paso=1">Revisar datos</a>
     {% endif %}
@@ -35,8 +35,9 @@
     <p class="muted import-hint">Usa la hoja <strong>Detalle</strong> del Excel exportado (Día, Turno, Área, ID…).</p>
   </div>
 
-  {% set tiene_cmp = showdown.optimo or showdown.referencia or showdown.importado %}
-  {% if tiene_cmp and (showdown.optimo and (showdown.referencia or showdown.importado)) %}
+  {% set sd = showdown if showdown is defined else {} %}
+  {% set tiene_cmp = sd.optimo or sd.referencia or sd.importado %}
+  {% if tiene_cmp and (sd.optimo and (sd.referencia or sd.importado)) %}
     <section class="showdown" aria-label="Comparación de planes">
       <header class="showdown-head">
         <h2>Showdown</h2>
@@ -44,7 +45,7 @@
       </header>
       <div class="showdown-grid">
         {% for key, titulo in [('referencia', 'Referencia (burdo)'), ('importado', 'Importado'), ('optimo', 'Óptimo (MILP)')] %}
-          {% set p = showdown[key] %}
+          {% set p = sd[key] if key in sd else none %}
           {% if p %}
             {% set activo = plan and plan.plan_id == p.plan_id %}
             <article class="showdown-card{% if activo %} is-active{% endif %}{% if key == 'optimo' %} is-best{% endif %}">
@@ -56,6 +57,7 @@
               </dl>
               {% if not activo %}
                 <form method="post" action="/horario/activar/{{ p.plan_id }}">
+                  <input type="hidden" name="siguiente" value="/horario" />
                   <button class="btn btn-ghost btn-sm" type="submit">Ver este plan</button>
                 </form>
               {% else %}
@@ -65,8 +67,8 @@
           {% endif %}
         {% endfor %}
       </div>
-      {% if showdown.optimo and showdown.referencia %}
-        {% set ahorro = showdown.referencia.costo_nomina - showdown.optimo.costo_nomina %}
+      {% if sd.optimo and sd.referencia %}
+        {% set ahorro = sd.referencia.costo_nomina - sd.optimo.costo_nomina %}
         {% if ahorro > 0 %}
           <p class="showdown-delta">El óptimo ahorra <strong>${{ '{:,.0f}'.format(ahorro) }}</strong> frente a la referencia.</p>
         {% endif %}

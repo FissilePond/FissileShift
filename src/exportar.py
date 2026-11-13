@@ -48,7 +48,7 @@ def exportar_resultados(
             {
                 "indicador": "costo_nomina_semana",
                 "valor": round(resultado.costo_nomina, 2),
-                "nota": "Suma costo_hora * horas asignadas",
+                "nota": "Suma costo_turno por asignación",
             },
             {
                 "indicador": "objetivo_total",

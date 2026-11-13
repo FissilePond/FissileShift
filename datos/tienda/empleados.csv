@@ -1,0 +1,19 @@
+empleado_id,nombre,contrato,turnos_max_semana,costo_turno
+E01,Ana Ruiz,TC,6,440
+E02,Luis Mendoza,TC,6,440
+E03,Maria Soto,TC,6,464
+E04,Carlos Vega,TC,6,416
+E05,Sofia Herrera,TC,6,440
+E06,Diego Paredes,TC,6,480
+E07,Elena Navarro,TC,6,432
+E08,Jorge Salinas,TC,6,416
+E09,Patricia Leon,TC,6,448
+E10,Ricardo Campos,TC,6,440
+E11,Gabriela Rios,TC,6,424
+E12,Andres Molina,TC,6,456
+E13,Valeria Cruz,MT,3,384
+E14,Hector Dominguez,MT,3,384
+E15,Natalia Flores,MT,3,400
+E16,Omar Castillo,MT,3,376
+E17,Paula Reyes,MT,3,392
+E18,Bruno Ibarra,MT,3,384

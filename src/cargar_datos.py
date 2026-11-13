@@ -21,6 +21,15 @@ class DatosCaso:
     no_disponibilidad: set[tuple[str, int, str]]
     parametros: dict[str, float]
     raiz: Path
+    modo: str = db.MODO_COMPLETO
+
+    @property
+    def es_completo(self) -> bool:
+        return self.modo == db.MODO_COMPLETO
+
+    @property
+    def es_tienda(self) -> bool:
+        return self.modo == db.MODO_TIENDA
 
     @property
     def empleado_ids(self) -> list[str]:
@@ -42,10 +51,29 @@ class DatosCaso:
         return int(self.turnos.set_index("turno_id").loc[turno_id, "horas"])
 
     def horas_max(self, empleado_id: str) -> int:
-        return int(self.empleados.set_index("empleado_id").loc[empleado_id, "horas_max_semana"])
+        return int(
+            self.empleados.set_index("empleado_id").loc[empleado_id, "horas_max_semana"]
+        )
+
+    def turnos_max(self, empleado_id: str) -> int:
+        return int(
+            self.empleados.set_index("empleado_id").loc[empleado_id, "turnos_max_semana"]
+        )
 
     def costo_hora(self, empleado_id: str) -> float:
-        return float(self.empleados.set_index("empleado_id").loc[empleado_id, "costo_hora"])
+        return float(
+            self.empleados.set_index("empleado_id").loc[empleado_id, "costo_hora"]
+        )
+
+    def costo_turno(self, empleado_id: str) -> float:
+        return float(
+            self.empleados.set_index("empleado_id").loc[empleado_id, "costo_turno"]
+        )
+
+    def costo_asignacion(self, empleado_id: str, turno_id: str) -> float:
+        if self.es_tienda:
+            return self.costo_turno(empleado_id)
+        return self.costo_hora(empleado_id) * self.horas_turno(turno_id)
 
     def nombre_empleado(self, empleado_id: str) -> str:
         return str(self.empleados.set_index("empleado_id").loc[empleado_id, "nombre"])
@@ -73,6 +101,7 @@ def cargar_datos(ruta_datos: str | Path | None = None) -> DatosCaso:
     del ruta_datos  # compat; la fuente es SQLite
     db.asegurar_db()
     raiz = db.ROOT
+    modo = db.get_modo()
 
     empleados = db.tabla("empleados")
     areas = db.tabla("areas")
@@ -104,4 +133,5 @@ def cargar_datos(ruta_datos: str | Path | None = None) -> DatosCaso:
         no_disponibilidad=no_disponibilidad,
         parametros=parametros,
         raiz=raiz,
+        modo=modo,
     )

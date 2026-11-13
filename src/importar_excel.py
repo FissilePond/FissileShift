@@ -81,7 +81,7 @@ def importar_horario_excel(ruta: str | Path) -> ResultadoModelo:
                 horas = int(float(h_raw))
         except (TypeError, ValueError):
             pass
-        costo = datos.costo_hora(eid) * horas
+        costo = datos.costo_asignacion(eid, t)
         try:
             c_raw = vals.get("Costo")
             if c_raw is not None and str(c_raw).strip() != "" and str(c_raw).lower() != "nan":

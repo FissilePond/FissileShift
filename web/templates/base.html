@@ -7,20 +7,32 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,500;6..12,600;6..12,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/app.css?v=7" />
+  <link rel="stylesheet" href="/static/css/app.css?v=25" />
 </head>
-<body>
+<body class="{% if enter_fade %}enter-fade{% endif %}">
   <header class="navbar">
-    <a class="nav-logo" href="/">FissileShift</a>
-    <nav class="nav-links">
+    <a class="nav-brand" href="/" title="Sucursal">{{ sucursal }}</a>
+    <nav class="nav-links" aria-label="Secciones">
       <a href="/" class="{% if nav == 'inicio' %}active{% endif %}">Inicio</a>
-      <a href="/semana?paso=1" class="{% if nav == 'semana' %}active{% endif %}">Preparar</a>
+      <a href="/semana?paso=1" class="{% if nav == 'personal' %}active{% endif %}">Personal</a>
       <a href="/horario" class="{% if nav == 'horario' %}active{% endif %}">Horario</a>
-      <a href="/ajustes" class="{% if nav == 'ajustes' %}active{% endif %}">Ajustes</a>
     </nav>
+    <a
+      class="nav-gear {% if nav == 'ajustes' %}active{% endif %}"
+      href="/ajustes"
+      title="Ajustes"
+      aria-label="Ajustes"
+    >
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.07 7.07 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.83 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.68.24l2.39-.96c.5.39 1.04.71 1.63.94l.36 2.54c.05.24.26.42.5.42h3.84c.24 0 .45-.18.5-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.26.1.54 0 .68-.24l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"
+        />
+      </svg>
+    </a>
   </header>
 
-  <main class="wrap">
+  <main class="wrap{% if enter_fade %} wrap-enter{% endif %}">
     {% if flash %}
       <div class="flash {% if flash_error %}flash-error{% endif %}">{{ flash }}</div>
     {% endif %}
