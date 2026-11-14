@@ -7,9 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,500;6..12,600;6..12,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/app.css?v=25" />
+  <link rel="stylesheet" href="/static/css/app.css?v=42" />
 </head>
 <body class="{% if enter_fade %}enter-fade{% endif %}">
+  {% set pendientes_nav = nav_pendientes() %}
   <header class="navbar">
     <a class="nav-brand" href="/" title="Sucursal">{{ sucursal }}</a>
     <nav class="nav-links" aria-label="Secciones">
@@ -17,26 +18,91 @@
       <a href="/semana?paso=1" class="{% if nav == 'personal' %}active{% endif %}">Personal</a>
       <a href="/horario" class="{% if nav == 'horario' %}active{% endif %}">Horario</a>
     </nav>
-    <a
-      class="nav-gear {% if nav == 'ajustes' %}active{% endif %}"
-      href="/ajustes"
-      title="Ajustes"
-      aria-label="Ajustes"
-    >
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.07 7.07 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.83 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.68.24l2.39-.96c.5.39 1.04.71 1.63.94l.36 2.54c.05.24.26.42.5.42h3.84c.24 0 .45-.18.5-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.26.1.54 0 .68-.24l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"
-        />
-      </svg>
-    </a>
+    <div class="nav-tools">
+      <div class="nav-bell-wrap" data-bell-wrap>
+        <button
+          type="button"
+          class="nav-bell {% if pendientes_nav %}has-items{% endif %}"
+          data-bell-toggle
+          aria-expanded="false"
+          aria-controls="nav-bell-panel"
+          title="Pendientes"
+          aria-label="Pendientes{% if pendientes_nav %} ({{ pendientes_nav|length }}){% endif %}"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 22a2.2 2.2 0 0 0 2.2-2.2h-4.4A2.2 2.2 0 0 0 12 22zm7.2-5.5V11a7.2 7.2 0 0 0-5.4-6.95V3.4a1.8 1.8 0 1 0-3.6 0v.65A7.2 7.2 0 0 0 4.8 11v5.5L3 18.3v.9h18v-.9l-1.8-1.8z"
+            />
+          </svg>
+          {% if pendientes_nav %}
+          <span class="nav-bell-dot" aria-hidden="true"></span>
+          {% endif %}
+        </button>
+        <div class="nav-bell-panel" id="nav-bell-panel" data-bell-panel hidden>
+          <p class="nav-bell-title">Pendientes</p>
+          {% if not pendientes_nav %}
+            <p class="muted nav-bell-empty">Nada pendiente por ahora.</p>
+          {% else %}
+            <ul class="nav-bell-list">
+              {% for item in pendientes_nav %}
+              <li class="nav-bell-item nivel-{{ item.nivel }}">
+                <div>
+                  <span class="nav-bell-item-title">{{ item.titulo }}</span>
+                  <span class="nav-bell-item-detalle">{{ item.detalle }}</span>
+                </div>
+                <a href="{{ item.href }}">{{ item.cta }}</a>
+              </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      </div>
+      <a
+        class="nav-gear {% if nav == 'ajustes' %}active{% endif %}"
+        href="/ajustes"
+        title="Ajustes"
+        aria-label="Ajustes"
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.07 7.07 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.83 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.68.24l2.39-.96c.5.39 1.04.71 1.63.94l.36 2.54c.05.24.26.42.5.42h3.84c.24 0 .45-.18.5-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.26.1.54 0 .68-.24l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"
+          />
+        </svg>
+      </a>
+    </div>
   </header>
 
   <main class="wrap{% if enter_fade %} wrap-enter{% endif %}">
-    {% if flash %}
-      <div class="flash {% if flash_error %}flash-error{% endif %}">{{ flash }}</div>
+    {% if flash and flash_error %}
+      <div class="flash flash-error">{{ flash }}</div>
     {% endif %}
     {% block content %}{% endblock %}
   </main>
+  <script>
+    (function () {
+      var wrap = document.querySelector("[data-bell-wrap]");
+      if (!wrap) return;
+      var btn = wrap.querySelector("[data-bell-toggle]");
+      var panel = wrap.querySelector("[data-bell-panel]");
+      function close() {
+        panel.hidden = true;
+        btn.setAttribute("aria-expanded", "false");
+      }
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var open = panel.hidden;
+        panel.hidden = !open;
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      document.addEventListener("click", function (e) {
+        if (!wrap.contains(e.target)) close();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") close();
+      });
+    })();
+  </script>
 </body>
 </html>

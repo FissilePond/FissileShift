@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict, defaultdict
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
@@ -19,6 +21,88 @@ app = FastAPI(title="FissileShift")
 app.add_middleware(GZipMiddleware, minimum_size=400)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 templates = Jinja2Templates(directory=str(WEB / "templates"))
+
+_MESES_ES = (
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+)
+
+
+MOTIVOS_COMUNES = ("Médico", "Personal", "Vacaciones", "Escuela", "Familiar")
+
+
+def _agrupar_permisos(rows: list[dict]) -> dict[str, list[dict]]:
+    """Agrupa filas DB (empleado+día+turno) en tarjetas UI (día + turnos[] + motivo)."""
+    grupos: OrderedDict[tuple[str, int, str], dict] = OrderedDict()
+    for r in rows:
+        eid = str(r.get("empleado_id") or "").strip()
+        tid = str(r.get("turno_id") or "").strip()
+        if not eid or not tid:
+            continue
+        try:
+            dia = int(r["dia_id"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        motivo = str(r.get("motivo") or "").strip()
+        key = (eid, dia, motivo)
+        if key not in grupos:
+            grupos[key] = {
+                "empleado_id": eid,
+                "dia_id": dia,
+                "motivo": motivo,
+                "turno_ids": [],
+            }
+        if tid not in grupos[key]["turno_ids"]:
+            grupos[key]["turno_ids"].append(tid)
+
+    por: dict[str, list[dict]] = defaultdict(list)
+    for g in grupos.values():
+        motivo = g["motivo"]
+        if motivo in MOTIVOS_COMUNES:
+            g["motivo_sel"] = motivo
+            g["motivo_otro"] = ""
+        elif motivo:
+            g["motivo_sel"] = "otro"
+            g["motivo_otro"] = motivo
+        else:
+            g["motivo_sel"] = "Personal"
+            g["motivo_otro"] = ""
+        por[g["empleado_id"]].append(g)
+    return por
+
+
+def _semana_actual() -> dict:
+    """Fecha de hoy + número de semana ISO (nov 2026 ≈ 46)."""
+    hoy = date.today()
+    semana = hoy.isocalendar().week
+    return {
+        "fecha_corta": f"{hoy.day} {_MESES_ES[hoy.month - 1]} {hoy.year}",
+        "semana_num": semana,
+        "semana_label": f"Semana {semana}",
+        "semana_titulo": f"{hoy.day} {_MESES_ES[hoy.month - 1]} · Semana {semana}",
+    }
+
+
+def _nav_pendientes() -> list[dict]:
+    try:
+        db.asegurar_db()
+        return _pendientes_horario(db.resumen(), db.plan_activo())
+    except Exception:
+        return []
+
+
+templates.env.globals["nav_pendientes"] = _nav_pendientes
+templates.env.globals["semana_actual"] = _semana_actual
 
 
 @app.on_event("startup")
@@ -357,20 +441,8 @@ def inicio(request: Request):
     if plan:
         etiq = (plan.get("etiqueta") or "optimo").lower()
         plan_label = _etiqueta_label(etiq)
-        if etiq == "optimo" and deficit > 0:
-            contexto = "Menor costo posible · cobertura incompleta"
-        elif etiq == "optimo":
-            contexto = "Menor costo posible · cobertura completa"
-        elif etiq == "referencia":
-            contexto = "Horario burdo de comparación"
-        else:
-            contexto = "Horario cargado desde Excel"
-    elif resumen.get("empleados", 0) and resumen.get("celdas_con_demanda", 0):
-        plan_label = "Sin horario"
-        contexto = "Datos listos · falta generar"
     else:
         plan_label = "Sin horario"
-        contexto = "Empieza por Personal"
     preview_dias, preview_filas = ([], [])
     if plan:
         preview_dias, preview_filas = _grilla(plan, "persona", html=False)
@@ -400,7 +472,7 @@ def inicio(request: Request):
             "plan": plan,
             "plan_label": plan_label,
             "pendientes": pendientes,
-            "contexto": contexto,
+            "semana": _semana_actual(),
             "cubiertos": cubiertos,
             "cobertura_pct": cobertura_pct,
             "preview_dias": preview_dias,
@@ -481,28 +553,23 @@ def semana(request: Request, paso: int = 1):
             orden_turno = {"M": 0, "T": 1, "N": 2}
             turnos = [dict(r) for r in con.execute("SELECT * FROM turnos")]
             turnos.sort(key=lambda t: orden_turno.get(t["turno_id"], 9))
-            bloqueos_por: dict[str, list[dict]] = {e["empleado_id"]: [] for e in empleados}
-            for r in con.execute(
-                "SELECT * FROM no_disponibilidad ORDER BY empleado_id, dia_id, turno_id"
-            ):
-                eid = r["empleado_id"]
-                if eid not in bloqueos_por:
-                    bloqueos_por[eid] = []
-                bloqueos_por[eid].append(dict(r))
+            raw_bloq = [
+                dict(r)
+                for r in con.execute(
+                    "SELECT * FROM no_disponibilidad ORDER BY empleado_id, dia_id, turno_id"
+                )
+            ]
+            permisos_por = _agrupar_permisos(raw_bloq)
             empleados_con = sorted(
-                [e for e in empleados if bloqueos_por.get(e["empleado_id"])],
-                key=lambda e: e["nombre"].casefold(),
-            )
-            empleados_sin = sorted(
-                [e for e in empleados if not bloqueos_por.get(e["empleado_id"])],
+                [e for e in empleados if permisos_por.get(e["empleado_id"])],
                 key=lambda e: e["nombre"].casefold(),
             )
             ctx["empleados"] = empleados
             ctx["empleados_con"] = empleados_con
-            ctx["empleados_sin"] = empleados_sin
             ctx["dias"] = dias
             ctx["turnos"] = turnos
-            ctx["bloqueos_por"] = bloqueos_por
+            ctx["permisos_por"] = permisos_por
+            ctx["motivos_comunes"] = list(MOTIVOS_COMUNES)
 
     return templates.TemplateResponse(request, "semana.html", ctx)
 
@@ -575,9 +642,10 @@ async def guardar_plantilla(request: Request):
             habilidades.append({"empleado_id": eid, "area_id": aid})
     db.guardar_habilidades_rows(habilidades)
 
-    return RedirectResponse(
-        url="/semana?paso=2&flash=Plantilla%20guardada.", status_code=303
-    )
+    stay = str(form.get("stay") or "").strip() == "1"
+    if stay:
+        return RedirectResponse(url="/semana?paso=1", status_code=303)
+    return RedirectResponse(url="/semana?paso=2", status_code=303)
 
 
 @app.post("/semana/cobertura")
@@ -615,9 +683,7 @@ async def guardar_cobertura(request: Request):
                     }
                 )
     db.guardar_cobertura_rows(rows)
-    return RedirectResponse(
-        url="/semana?paso=3&flash=Cobertura%20guardada.", status_code=303
-    )
+    return RedirectResponse(url="/semana?paso=3", status_code=303)
 
 
 @app.post("/modo")
@@ -658,10 +724,7 @@ async def guardar_bloqueos(request: Request):
             }
         )
     db.guardar_bloqueos_rows(rows)
-    return RedirectResponse(
-        url="/horario?flash=Datos%20listos.%20Ahora%20genera%20el%20horario.",
-        status_code=303,
-    )
+    return RedirectResponse(url="/semana?paso=3", status_code=303)
 
 
 def _showdown_resumen() -> dict:
