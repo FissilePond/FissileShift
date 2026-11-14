@@ -103,7 +103,8 @@ CREATE TABLE IF NOT EXISTS planes (
   inequidad_fines INTEGER NOT NULL,
   objetivo REAL NOT NULL,
   activo INTEGER NOT NULL DEFAULT 0,
-  etiqueta TEXT NOT NULL DEFAULT 'optimo'
+  etiqueta TEXT NOT NULL DEFAULT 'optimo',
+  log_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS asignaciones (
@@ -374,6 +375,8 @@ def _migrar_esquema(con: sqlite3.Connection) -> None:
         con.execute(
             "UPDATE planes SET etiqueta = 'optimo' WHERE etiqueta IS NULL OR etiqueta = ''"
         )
+    if "log_json" not in cols_planes:
+        con.execute("ALTER TABLE planes ADD COLUMN log_json TEXT NOT NULL DEFAULT '[]'")
 
     cols_suc = {r[1] for r in con.execute("PRAGMA table_info(sucursal)")}
     if "modo_modelo" not in cols_suc:
@@ -606,7 +609,26 @@ def guardar_bloqueos_rows(rows: list[dict]) -> None:
 
 
 def _plan_dict(plan: sqlite3.Row, asigs: list) -> dict:
+    import json
+
     etiqueta = plan["etiqueta"] if "etiqueta" in plan.keys() else "optimo"
+    logs: list[str] = []
+    logs_resumen: list[str] = []
+    if "log_json" in plan.keys() and plan["log_json"]:
+        try:
+            raw = json.loads(plan["log_json"])
+            if isinstance(raw, dict):
+                det = raw.get("detalle") or raw.get("logs") or []
+                res = raw.get("resumen") or []
+                if isinstance(det, list):
+                    logs = [str(x) for x in det if str(x).strip()]
+                if isinstance(res, list):
+                    logs_resumen = [str(x) for x in res if str(x).strip()]
+            elif isinstance(raw, list):
+                logs = [str(x) for x in raw if str(x).strip()]
+        except (TypeError, ValueError, json.JSONDecodeError):
+            logs = []
+            logs_resumen = []
     return {
         "plan_id": plan["plan_id"],
         "estado": plan["estado"],
@@ -618,6 +640,8 @@ def _plan_dict(plan: sqlite3.Row, asigs: list) -> dict:
         "objetivo": plan["objetivo"],
         "asignaciones": [dict(a) for a in asigs],
         "deficit_detalle": [],
+        "logs": logs,
+        "logs_resumen": logs_resumen,
     }
 
 
@@ -634,9 +658,14 @@ def _etiqueta_de_resultado(resultado, etiqueta: str | None) -> str:
 
 def guardar_plan(resultado, etiqueta: str | None = None) -> int:
     """Guarda un ResultadoModelo. El nuevo queda activo. Devuelve plan_id."""
+    import json
     from datetime import datetime, timezone
 
     etiq = _etiqueta_de_resultado(resultado, etiqueta)
+    payload = {
+        "detalle": list(getattr(resultado, "logs", None) or []),
+        "resumen": list(getattr(resultado, "logs_resumen", None) or []),
+    }
     asegurar_db()
     with connect() as con:
         con.execute("UPDATE planes SET activo = 0")
@@ -644,8 +673,8 @@ def guardar_plan(resultado, etiqueta: str | None = None) -> int:
             """
             INSERT INTO planes
               (creado_en, estado, costo_nomina, deficit_total, inequidad_fines,
-               objetivo, activo, etiqueta)
-            VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+               objetivo, activo, etiqueta, log_json)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
                 datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -655,6 +684,7 @@ def guardar_plan(resultado, etiqueta: str | None = None) -> int:
                 int(resultado.inequidad_fines),
                 float(resultado.objetivo),
                 etiq,
+                json.dumps(payload, ensure_ascii=False),
             ),
         )
         plan_id = int(cur.lastrowid)

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Horario · FissileShift{% endblock %}
+{% block title %}Horario | FissileShift{% endblock %}
 {% block content %}
   <div class="horario-page">
     <header class="horario-head">
@@ -9,7 +9,7 @@
         {% if plan %}
         <p class="horario-plan-label">{{ plan_label }}
           {% if cobertura_pct is not none %}
-          <span class="plan-estado">· {{ cobertura_pct }}% cubierto</span>
+          <span class="plan-estado">{{ cobertura_pct }}% cubierto</span>
           {% endif %}
         </p>
         {% endif %}
@@ -22,17 +22,35 @@
       {% endif %}
     </header>
 
+    {% set es_optimo = plan and (plan.etiqueta or '')|lower == 'optimo' %}
     <div class="horario-toolbar">
       <div class="horario-toolbar-primary">
         {% if plan %}
-        <form method="post" action="/optimizar">
-          <button class="btn btn-primary" type="submit">Optimizar</button>
+        <form method="post" action="/optimizar" data-loading-form data-loading-text="Optimizando horario">
+          <button
+            class="btn btn-primary btn-optimizar{% if es_optimo %} is-soft{% endif %}"
+            type="submit"
+            {% if es_optimo %}title="Ya estás viendo el plan óptimo. Puedes volver a correrlo si cambiaste datos."{% endif %}
+          >Optimizar</button>
         </form>
-        <a class="btn btn-ghost" href="/horario/excel">Exportar</a>
-        <a class="btn btn-ghost" href="/horario/imprimir">Imprimir</a>
+        <details class="horario-export" data-horario-export>
+          <summary class="btn btn-ghost">Exportar</summary>
+          <div class="horario-export-panel">
+            <a class="horario-export-opt" href="/horario/excel">Excel (.xlsx)</a>
+            <a class="horario-export-opt" href="/horario/imprimir">PDF / imprimir</a>
+          </div>
+        </details>
+        <form class="horario-import" method="post" action="/horario/importar" enctype="multipart/form-data" data-horario-import>
+          <input id="archivo-horario" type="file" name="archivo" accept=".xlsx,.xlsm" required hidden />
+          <button class="btn btn-ghost" type="button" data-import-trigger>Importar</button>
+        </form>
         {% else %}
-        <form method="post" action="/horario/burdo">
-          <button class="btn btn-primary" type="submit">Generar borrador</button>
+        <form method="post" action="/horario/burdo" data-loading-form data-loading-text="Generando borrador">
+          <button class="btn btn-primary btn-optimizar" type="submit">Generar borrador</button>
+        </form>
+        <form class="horario-import" method="post" action="/horario/importar" enctype="multipart/form-data" data-horario-import>
+          <input id="archivo-horario-empty" type="file" name="archivo" accept=".xlsx,.xlsm" required hidden />
+          <button class="btn btn-ghost" type="button" data-import-trigger>Importar</button>
         </form>
         {% endif %}
       </div>
@@ -40,24 +58,16 @@
         <summary>Más opciones</summary>
         <div class="horario-more-panel">
           {% if plan %}
-          <form method="post" action="/horario/burdo">
-            <button class="btn btn-ghost" type="submit">Nuevo borrador al azar</button>
+          <form method="post" action="/horario/burdo" data-loading-form data-loading-text="Generando borrador">
+            <button type="submit">Nuevo borrador al azar</button>
           </form>
-          {% endif %}
-          <form class="import-form" method="post" action="/horario/importar" enctype="multipart/form-data">
-            <label class="import-label" for="archivo-horario">Importar Excel</label>
-            <input id="archivo-horario" type="file" name="archivo" accept=".xlsx,.xlsm" required />
-            <button class="btn btn-ghost" type="submit">Subir</button>
-          </form>
-          <p class="muted import-hint">Hoja <strong>Detalle</strong> del Excel exportado.</p>
-          {% if plan %}
-          <a class="btn btn-ghost" href="/semana?paso=1">Cambiar datos</a>
+          <a href="/semana?paso=1">Cambiar datos</a>
           <form method="post" action="/ajustes/nuevo-horario"
                 onsubmit="return confirm('¿Borrar los horarios guardados y empezar de nuevo?');">
-            <button class="btn btn-ghost" type="submit">Borrar horarios</button>
+            <button type="submit">Borrar horarios</button>
           </form>
           {% else %}
-          <a class="btn btn-ghost" href="/semana?paso=1">Revisar datos</a>
+          <a href="/semana?paso=1">Revisar datos</a>
           {% endif %}
         </div>
       </details>
@@ -68,7 +78,7 @@
     {% if tiene_cmp and (sd.optimo and (sd.referencia or sd.importado)) %}
       <section class="showdown" aria-label="Comparación de planes">
         <header class="showdown-head">
-          <h2>Showdown</h2>
+          <h2>Comparación</h2>
           <p class="muted">Mismo caso, distintos planes. El óptimo debería costar menos y cubrir mejor.</p>
         </header>
         <div class="showdown-grid">
@@ -98,6 +108,47 @@
       </section>
     {% endif %}
 
+    {% if plan and (plan.logs or plan.logs_resumen) %}
+      {% set logs_det = plan.logs or [] %}
+      {% set logs_res = plan.logs_resumen or [] %}
+      <details class="horario-logs" data-horario-logs>
+        <summary>
+          <span class="horario-logs-title">Qué hizo este plan</span>
+          <span class="horario-logs-tools" data-logs-tools>
+            {% if logs_res and logs_det %}
+            <span class="horario-logs-toggle" role="group" aria-label="Modo de lectura">
+              <button type="button" class="logs-mode on" data-logs-mode="resumen">Resumido</button>
+              <button type="button" class="logs-mode" data-logs-mode="detalle">Detalle</button>
+            </span>
+            {% endif %}
+            <span class="horario-logs-meta" data-logs-meta></span>
+          </span>
+        </summary>
+        <div class="horario-logs-body">
+          {% if logs_res %}
+          <ol class="horario-logs-list is-resumen" data-logs-panel="resumen">
+            {% for line in logs_res %}
+            <li>
+              <span class="horario-logs-n">{{ "%02d"|format(loop.index) }}</span>
+              <span class="horario-logs-txt">{{ line }}</span>
+            </li>
+            {% endfor %}
+          </ol>
+          {% endif %}
+          {% if logs_det %}
+          <ol class="horario-logs-list is-detalle{% if logs_res %} is-hidden{% endif %}" data-logs-panel="detalle">
+            {% for line in logs_det %}
+            <li>
+              <span class="horario-logs-n">{{ "%02d"|format(loop.index) }}</span>
+              <span class="horario-logs-txt">{{ line }}</span>
+            </li>
+            {% endfor %}
+          </ol>
+          {% endif %}
+        </div>
+      </details>
+    {% endif %}
+
     {% if not plan %}
       <div class="horario-empty">
         <h2>Aún no hay horario</h2>
@@ -119,56 +170,130 @@
       </div>
     {% else %}
       <div class="horario-filtros" data-horario-filtros>
-        <label>
-          Día
-          <select data-f-dia>
-            <option value="">Todos</option>
-            {% for d in filtro_dias %}
-            <option value="{{ d.dia_id }}">{{ d.nombre }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          Turno
-          <select data-f-turno>
-            <option value="">Todos</option>
-            {% for t in filtro_turnos %}
-            <option value="{{ t.turno_id }}">{{ t.nombre }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          Área
-          <select data-f-area>
-            <option value="">Todas</option>
-            {% for a in filtro_areas %}
-            <option value="{{ a.area_id }}">{{ a.nombre }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label>
-          Persona
-          <select data-f-persona>
-            <option value="">Todas</option>
-            {% for p in filtro_personas %}
-            <option value="{{ p.empleado_id }}">{{ p.nombre }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label class="horario-filtro-check">
-          <input type="checkbox" data-f-huecos />
-          Solo huecos
+        <div class="horario-filtros-main">
+          <input type="hidden" data-f-dia value="" />
+          <label>
+            Vista
+            <select data-f-vista>
+              <option value="cal">Calendario</option>
+              <option value="lista">Por día</option>
+            </select>
+          </label>
+          <label>
+            Turno
+            <select data-f-turno>
+              <option value="">Todos</option>
+              {% for t in filtro_turnos %}
+              <option value="{{ t.turno_id }}">{{ t.nombre }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Área
+            <select data-f-area>
+              <option value="">Todas</option>
+              {% for a in filtro_areas %}
+              <option value="{{ a.area_id }}">{{ a.nombre }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Persona
+            <select data-f-persona>
+              <option value="">Todas</option>
+              {% for p in filtro_personas %}
+              <option value="{{ p.empleado_id }}">{{ p.nombre_corto or p.nombre }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="horario-filtro-check">
+            <input type="checkbox" data-f-huecos />
+            Solo huecos
+          </label>
+        </div>
+        <label class="horario-filtro-buscar">
+          Buscar
+          <input type="search" data-f-buscar placeholder="Nombre…" autocomplete="off" />
         </label>
       </div>
 
-      <div class="horario-leyenda" aria-hidden="true">
-        {% for t in filtro_turnos %}
-        <span class="horario-leyenda-item turno-{{ t.turno_id|lower }}">{{ t.nombre }}</span>
+      <div class="horario-dia-tabs dia-tabs" role="tablist" aria-label="Día" data-dia-tabs hidden>
+        {% for d in filtro_dias %}
+        <button
+          type="button"
+          class="dia-tab{% if loop.first %} on{% endif %}"
+          role="tab"
+          data-dia-tab="{{ d.dia_id }}"
+          aria-selected="{{ 'true' if loop.first else 'false' }}"
+        >{{ d.nombre }}</button>
         {% endfor %}
-        <span class="horario-leyenda-item is-hueco">Sin asignar</span>
+        <button type="button" class="dia-tab" role="tab" data-dia-tab="" aria-selected="false">Semana</button>
       </div>
 
-      <div class="horario-tablero" data-horario-tablero>
+      {# —— Calendario: Área × Turno × días —— #}
+      <div class="cal-wrap" data-horario-cal>
+        <table class="cal-semana">
+          <thead>
+            <tr>
+              <th class="cal-h-area" scope="col">Área</th>
+              <th class="cal-h-turno" scope="col">Turno</th>
+              {% for d in filtro_dias %}
+              <th scope="col">{{ d.nombre }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for bloque in calendario %}
+            {% for fila in bloque.filas %}
+            <tr
+              class="turno-{{ fila.turno_id|lower }}{% if loop.first %} is-area-start{% endif %}"
+              data-cal-row
+              data-area-id="{{ bloque.area_id }}"
+              data-turno-id="{{ fila.turno_id }}"
+            >
+              <th
+                scope="row"
+                class="cal-area{% if not loop.first %} is-cont{% endif %}"
+                data-cal-area
+                data-area-label="{{ bloque.area }}"
+              >{% if loop.first %}{{ bloque.area }}{% endif %}</th>
+              <th scope="row" class="cal-turno">{{ fila.turno }}</th>
+              {% for cel in fila.celdas %}
+              <td
+                class="cal-celda"
+                data-cal-cell
+                data-dia-id="{{ cel.dia_id }}"
+                data-turno-id="{{ fila.turno_id }}"
+                data-area-id="{{ bloque.area_id }}"
+              >
+                <div class="cal-chips{% if not cel.slots %} is-empty{% endif %}">
+                  {% if cel.slots %}
+                  {% for s in cel.slots %}
+                  <span
+                    class="cal-chip{% if s.hueco %} is-hueco{% endif %}"
+                    data-slot
+                    data-persona="{{ s.empleado_id }}"
+                    data-area="{{ s.area_id }}"
+                    data-turno="{{ s.turno_id }}"
+                    data-hueco="{{ '1' if s.hueco else '0' }}"
+                    data-nombre="{{ s.nombre }}"
+                  >{{ s.nombre }}{% if loop.last %}.{% else %},{% endif %}</span>
+                  {% endfor %}
+                  {% else %}
+                  <span class="cal-empty" aria-hidden="true"></span>
+                  {% endif %}
+                </div>
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {# —— Lista por día (vista alternativa; oculta en calendario) —— #}
+      <div class="horario-tablero is-dia" data-horario-tablero hidden aria-hidden="true">
         {% for dia in tablero %}
         <section class="horario-dia" data-dia-id="{{ dia.dia_id }}" data-dia-block>
           <h2 class="horario-dia-title">{{ dia.dia }}</h2>
@@ -185,9 +310,11 @@
                   data-area="{{ s.area_id }}"
                   data-turno="{{ s.turno_id }}"
                   data-hueco="{{ '1' if s.hueco else '0' }}"
+                  data-nombre="{{ s.nombre }}"
+                  title="{{ s.nombre }}"
                 >
                   <span class="horario-slot-area">{{ s.area }}</span>
-                  <span class="horario-slot-nombre">{{ s.nombre }}</span>
+                  <span class="horario-slot-nombre">{{ s.nombre_corto }}</span>
                 </article>
                 {% else %}
                 <p class="horario-slot-empty muted">Sin puestos</p>
@@ -206,36 +333,223 @@
 
   <script>
     (function () {
-      var more = document.querySelector("[data-horario-more]");
-      if (more) {
-        document.addEventListener("click", function (e) {
-          if (!more.open) return;
-          if (more.contains(e.target)) return;
-          more.open = false;
-        });
-        document.addEventListener("keydown", function (e) {
-          if (e.key === "Escape") more.open = false;
-        });
+      try {
+        if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+      } catch (e) {}
+      function forceTop() {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      }
+      forceTop();
+      requestAnimationFrame(forceTop);
+      window.addEventListener("load", forceTop, { once: true });
+      if (new URLSearchParams(location.search).has("top")) {
+        forceTop();
+        try {
+          history.replaceState(null, "", "/horario");
+        } catch (e) {}
       }
 
+      function showLoading() {
+        if (document.querySelector("[data-horario-loading]")) return;
+        var el = document.createElement("div");
+        el.className = "horario-loading";
+        el.setAttribute("data-horario-loading", "");
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
+        el.innerHTML =
+          '<p class="horario-loading-msg">Espera un momento</p>';
+        document.body.appendChild(el);
+        document.documentElement.classList.add("is-horario-loading");
+      }
+      document.querySelectorAll("[data-loading-form]").forEach(function (form) {
+        form.addEventListener("submit", function () {
+          showLoading();
+          try {
+            sessionStorage.setItem("fs_horario_top", "1");
+          } catch (e) {}
+        });
+      });
+      try {
+        if (sessionStorage.getItem("fs_horario_top") === "1") {
+          sessionStorage.removeItem("fs_horario_top");
+          window.scrollTo(0, 0);
+        }
+      } catch (e) {}
+
+      var logsBox = document.querySelector("[data-horario-logs]");
+      if (logsBox) {
+        var meta = logsBox.querySelector("[data-logs-meta]");
+        var tools = logsBox.querySelector("[data-logs-tools]");
+        function setLogsMode(mode) {
+          var useResumen = mode === "resumen";
+          logsBox.querySelectorAll("[data-logs-panel]").forEach(function (panel) {
+            var show = panel.getAttribute("data-logs-panel") === mode;
+            panel.classList.toggle("is-hidden", !show);
+          });
+          logsBox.querySelectorAll("[data-logs-mode]").forEach(function (btn) {
+            btn.classList.toggle("on", btn.getAttribute("data-logs-mode") === mode);
+          });
+          var visible = logsBox.querySelector(
+            '[data-logs-panel="' + mode + '"]:not(.is-hidden)'
+          );
+          var n = visible ? visible.querySelectorAll("li").length : 0;
+          if (meta) {
+            meta.textContent = n + " pasos, " + (useResumen ? "resumido" : "detalle");
+          }
+        }
+        if (tools) {
+          tools.addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var btn = e.target instanceof Element ? e.target.closest("[data-logs-mode]") : null;
+            if (!btn) return;
+            setLogsMode(btn.getAttribute("data-logs-mode") || "resumen");
+          });
+        }
+        var hasResumen = !!logsBox.querySelector('[data-logs-panel="resumen"]');
+        setLogsMode(hasResumen ? "resumen" : "detalle");
+      }
+
+      document.querySelectorAll("[data-horario-import]").forEach(function (form) {
+        var input = form.querySelector('input[type="file"]');
+        var btn = form.querySelector("[data-import-trigger]");
+        if (!input || !btn) return;
+        btn.addEventListener("click", function () {
+          var ok = window.confirm(
+            "Importar reemplaza el horario actual con el Excel. Vas a volver a empezar el plan. ¿Continuar?"
+          );
+          if (!ok) return;
+          input.click();
+        });
+        input.addEventListener("change", function () {
+          if (input.files && input.files.length) form.submit();
+        });
+      });
+
+      var exp = document.querySelector("[data-horario-export]");
+      var more = document.querySelector("[data-horario-more]");
+      function closePops(except) {
+        [exp, more].forEach(function (el) {
+          if (!el || el === except) return;
+          el.open = false;
+        });
+      }
+      [exp, more].forEach(function (el) {
+        if (!el) return;
+        el.addEventListener("toggle", function () {
+          if (el.open) closePops(el);
+        });
+      });
+      document.addEventListener("click", function (e) {
+        [exp, more].forEach(function (el) {
+          if (!el || !el.open) return;
+          if (el.contains(e.target)) return;
+          el.open = false;
+        });
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape") return;
+        closePops(null);
+      });
+
       var box = document.querySelector("[data-horario-filtros]");
+      var diaTabs = document.querySelector("[data-dia-tabs]");
+      var cal = document.querySelector("[data-horario-cal]");
       var tablero = document.querySelector("[data-horario-tablero]");
       var emptyMsg = document.querySelector("[data-filter-empty]");
-      if (!box || !tablero) return;
+      if (!box || (!cal && !tablero)) return;
 
       var fDia = box.querySelector("[data-f-dia]");
+      var fVista = box.querySelector("[data-f-vista]");
       var fTurno = box.querySelector("[data-f-turno]");
       var fArea = box.querySelector("[data-f-area]");
       var fPersona = box.querySelector("[data-f-persona]");
       var fHuecos = box.querySelector("[data-f-huecos]");
+      var fBuscar = box.querySelector("[data-f-buscar]");
+      var vista = "cal";
 
-      function apply() {
+      function qNorm() {
+        return (fBuscar && fBuscar.value ? fBuscar.value : "").trim().toLowerCase();
+      }
+
+      function slotOk(slot, turno, area, persona, soloHuecos, q) {
+        if (area && slot.getAttribute("data-area") !== area) return false;
+        if (persona && slot.getAttribute("data-persona") !== persona) return false;
+        if (soloHuecos && slot.getAttribute("data-hueco") !== "1") return false;
+        if (turno && slot.getAttribute("data-turno") !== turno) return false;
+        if (q) {
+          var nom = (slot.getAttribute("data-nombre") || slot.textContent || "").toLowerCase();
+          if (nom.indexOf(q) === -1) return false;
+        }
+        return true;
+      }
+
+      function applyCal() {
+        if (!cal) return false;
+        var turno = fTurno ? fTurno.value : "";
+        var area = fArea ? fArea.value : "";
+        var persona = fPersona ? fPersona.value : "";
+        var soloHuecos = fHuecos && fHuecos.checked;
+        var q = qNorm();
+        var highlight = !!(persona || q);
+        var any = false;
+        var lastArea = null;
+
+        cal.querySelectorAll("[data-cal-row]").forEach(function (row) {
+          var showTurno = !turno || row.getAttribute("data-turno-id") === turno;
+          var showArea = !area || row.getAttribute("data-area-id") === area;
+          var rowAny = false;
+          row.querySelectorAll("[data-cal-cell]").forEach(function (cell) {
+            var n = 0;
+            cell.querySelectorAll("[data-slot]").forEach(function (slot) {
+              var ok = showTurno && showArea && slotOk(slot, "", "", persona, soloHuecos, q);
+              slot.hidden = !ok;
+              slot.classList.toggle("is-hit", ok && highlight);
+              if (ok) n += 1;
+            });
+            cell.classList.toggle("is-hit", n > 0 && highlight);
+            if (n > 0) rowAny = true;
+          });
+          var hide =
+            !showTurno ||
+            !showArea ||
+            ((persona || soloHuecos || q) && !rowAny);
+          row.hidden = hide;
+          row.classList.toggle("is-hit-row", !hide && highlight && rowAny);
+          if (!hide) {
+            if (rowAny || (!persona && !soloHuecos && !q)) any = true;
+            var areaCell = row.querySelector("[data-cal-area]");
+            var aid = row.getAttribute("data-area-id");
+            if (areaCell) {
+              if (aid === lastArea) {
+                areaCell.textContent = "";
+                areaCell.classList.add("is-cont");
+              } else {
+                areaCell.textContent = areaCell.getAttribute("data-area-label") || "";
+                areaCell.classList.remove("is-cont");
+                lastArea = aid;
+              }
+            }
+          }
+        });
+        return any;
+      }
+
+      function applyLista() {
+        if (!tablero) return false;
         var dia = fDia ? fDia.value : "";
         var turno = fTurno ? fTurno.value : "";
         var area = fArea ? fArea.value : "";
         var persona = fPersona ? fPersona.value : "";
         var soloHuecos = fHuecos && fHuecos.checked;
+        var q = qNorm();
+        var highlight = !!(persona || q);
         var any = false;
+
+        tablero.classList.toggle("is-dia", !!dia);
+        tablero.classList.toggle("is-semana", !dia);
 
         tablero.querySelectorAll("[data-dia-block]").forEach(function (block) {
           var showDia = !dia || block.getAttribute("data-dia-id") === dia;
@@ -245,31 +559,86 @@
             var showTurno = !turno || col.getAttribute("data-turno-id") === turno;
             var colSlots = 0;
             col.querySelectorAll("[data-slot]").forEach(function (slot) {
-              var ok = true;
-              if (area && slot.getAttribute("data-area") !== area) ok = false;
-              if (persona && slot.getAttribute("data-persona") !== persona) ok = false;
-              if (soloHuecos && slot.getAttribute("data-hueco") !== "1") ok = false;
-              if (!showTurno) ok = false;
+              var ok = showTurno && slotOk(slot, "", area, persona, soloHuecos, q);
               slot.hidden = !ok;
+              slot.classList.toggle("is-hit", ok && highlight);
               if (ok) {
                 colSlots += 1;
                 visibleSlots += 1;
               }
             });
-            col.hidden = !showTurno || (colSlots === 0 && (area || persona || soloHuecos));
+            col.hidden = !showTurno || (colSlots === 0 && (area || persona || soloHuecos || q));
+            col.classList.toggle("is-hit", !col.hidden && highlight && colSlots > 0);
           });
 
           block.hidden = !showDia || visibleSlots === 0;
           if (!block.hidden) any = true;
         });
+        return any;
+      }
 
+      function apply() {
+        var next = fVista ? fVista.value : vista;
+        if (next !== vista) setVista(next, true);
+        var any = vista === "cal" ? applyCal() : applyLista();
         if (emptyMsg) emptyMsg.hidden = any;
+      }
+
+      function setVista(next, skipApply) {
+        vista = next === "lista" ? "lista" : "cal";
+        if (fVista && fVista.value !== vista) fVista.value = vista;
+        if (cal) {
+          cal.hidden = vista !== "cal";
+          cal.setAttribute("aria-hidden", vista !== "cal" ? "true" : "false");
+        }
+        if (tablero) {
+          tablero.hidden = vista !== "lista";
+          tablero.setAttribute("aria-hidden", vista !== "lista" ? "true" : "false");
+        }
+        if (diaTabs) {
+          diaTabs.hidden = vista !== "lista";
+          diaTabs.setAttribute("aria-hidden", vista !== "lista" ? "true" : "false");
+        }
+        if (vista === "lista" && fDia && !fDia.value && filtroFirstDia()) {
+          fDia.value = filtroFirstDia();
+          if (diaTabs) {
+            diaTabs.querySelectorAll("[data-dia-tab]").forEach(function (t) {
+              var on = t.getAttribute("data-dia-tab") === fDia.value;
+              t.classList.toggle("on", on);
+              t.setAttribute("aria-selected", on ? "true" : "false");
+            });
+          }
+        }
+        if (vista === "cal" && fDia) fDia.value = "";
+        if (!skipApply) apply();
+      }
+
+      function filtroFirstDia() {
+        if (!diaTabs) return "";
+        var first = diaTabs.querySelector("[data-dia-tab]");
+        return first ? first.getAttribute("data-dia-tab") || "" : "";
+      }
+
+      if (diaTabs) {
+        diaTabs.addEventListener("click", function (e) {
+          var btn = e.target instanceof Element ? e.target.closest("[data-dia-tab]") : null;
+          if (!btn) return;
+          var id = btn.getAttribute("data-dia-tab");
+          if (id === null) return;
+          diaTabs.querySelectorAll("[data-dia-tab]").forEach(function (t) {
+            var on = t === btn;
+            t.classList.toggle("on", on);
+            t.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          if (fDia) fDia.value = id;
+          apply();
+        });
       }
 
       ["change", "input"].forEach(function (ev) {
         box.addEventListener(ev, apply);
       });
-      apply();
+      setVista("cal");
     })();
   </script>
 {% endblock %}

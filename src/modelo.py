@@ -21,6 +21,8 @@ class ResultadoModelo:
     asignaciones: list[dict]
     deficit_detalle: list[dict]
     horas_por_empleado: list[dict]
+    logs: list[str] | None = None
+    logs_resumen: list[str] | None = None
 
 
 def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoModelo:
@@ -174,6 +176,11 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
             asignaciones=[],
             deficit_detalle=[],
             horas_por_empleado=[],
+            logs=[
+                "Fase 1: minimizó huecos.",
+                f"Cobertura mínima alcanzada con {min_deficit} faltantes.",
+                f"Fase 2 no llegó a óptimo ({estado}).",
+            ],
         )
 
     asignaciones = []
@@ -237,17 +244,105 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
     costo = float(pulp.value(costo_nomina) or 0)
     p_cob = float(pulp.value(penal_cob) or 0)
     p_eq = float(pulp.value(penal_eq) or 0)
-    inequidad = int(round((pulp.value(w_max) or 0) - (pulp.value(w_min) or 0)))
+    wmax_v = int(round(pulp.value(w_max) or 0))
+    wmin_v = int(round(pulp.value(w_min) or 0))
+    inequidad = int(round(wmax_v - wmin_v))
+    n_asig = len(asignaciones)
+    n_pers = len({a["empleado_id"] for a in asignaciones})
+    pedidos = int(sum(int(v) for v in datos.cobertura.values() if int(v) > 0))
+    cubiertos = max(0, pedidos - deficit_total)
+    pct = round(100 * cubiertos / pedidos) if pedidos > 0 else 0
+    obj2 = float(pulp.value(modelo.objective) or 0)
+    cap_txt = (
+        "turnos máximos por persona"
+        if datos.es_tienda
+        else "horas máximas por persona"
+    )
+    findes = [datos.nombre_dia(d) for d in fines] or ["(ninguno)"]
+
+    logs: list[str] = [
+        f"Modelo MILP con {len(indices)} variables binarias factibles "
+        f"(solo skill ∩ disponibilidad) sobre {len(I)} personas, "
+        f"{len(D)} días, {len(T)} turnos y {len(A)} áreas.",
+        f"Puestos pedidos en la semana: {pedidos}.",
+        "Fase 1: minimizó Σ u[d,t,a] (cantidad cruda de huecos), "
+        "sin mirar costo todavía.",
+        f"Fase 1 cerró en Σu = {min_deficit}. "
+        f"Eso fija la cobertura en {cubiertos}/{pedidos} puestos ({pct}%).",
+        f"Fase 2: añadió la restricción Σu ≤ {min_deficit} y minimizó "
+        f"costo_nómina + λ_inequidad·(w_max − w_min), "
+        f"con λ_inequidad = {lambda3:g}.",
+        f"Fase 2: costo_nómina = ${costo:,.0f}; "
+        f"w_max = {wmax_v}, w_min = {wmin_v}, "
+        f"desigualdad = {wmax_v} − {wmin_v} = {inequidad}; "
+        f"objetivo = ${obj2:,.0f}.",
+        f"Escribió {n_asig} asignaciones (x=1) para {n_pers} personas.",
+        f"Fines considerados: {', '.join(findes)}.",
+        f"Restricciones activas: cobertura con holgura u, {cap_txt}, "
+        f"≤1 turno por persona/día, descanso si la semana tiene 7 días, "
+        f"y definición de w_i = turnos de finde.",
+    ]
+    if deficit_detalle:
+        ejemplos = "; ".join(
+            f"{d['dia']} {d['turno']} {d['area']}: faltan {d['faltantes']} "
+            f"de {d['requeridos']}"
+            for d in deficit_detalle[:6]
+        )
+        extra = f"; +{len(deficit_detalle) - 6} más" if len(deficit_detalle) > 6 else ""
+        logs.append(f"Huecos finales: {ejemplos}{extra}.")
+    else:
+        logs.append("Huecos finales: 0 (todas las celdas de cobertura quedaron cubiertas).")
+
+    hi_nombre = ""
+    lo_nombre = ""
+    hi_finde = 0
+    lo_finde = 0
+    if horas_por_empleado:
+        por_finde = sorted(
+            horas_por_empleado,
+            key=lambda r: (int(r.get("turnos_fin_semana") or 0), r.get("nombre") or ""),
+        )
+        lo = por_finde[0]
+        hi = por_finde[-1]
+        hi_nombre = str(hi.get("nombre") or "")
+        lo_nombre = str(lo.get("nombre") or "")
+        hi_finde = int(hi.get("turnos_fin_semana") or 0)
+        lo_finde = int(lo.get("turnos_fin_semana") or 0)
+        logs.append(
+            f"Carga de finde: {hi_nombre} con {hi_finde} turno(s); "
+            f"{lo_nombre} con {lo_finde}."
+        )
+
+    logs_resumen: list[str] = [
+        f"Había {pedidos} puestos que cubrir en la semana.",
+        "Primero minimizó la cantidad de huecos (puestos vacíos), sin mirar el dinero.",
+        (
+            f"Quedaron {min_deficit} huecos: cubrió {cubiertos} de {pedidos} ({pct}%)."
+            if min_deficit
+            else f"Cubrió los {pedidos} puestos: 0 huecos ({pct}%)."
+        ),
+        "Después, sin empeorar esa cobertura, bajó el costo y equilibró los fines.",
+        f"Costo semanal final: ${costo:,.0f}.",
+        (
+            f"En finde, {hi_nombre} quedó con {hi_finde} y {lo_nombre} con {lo_finde} "
+            f"(diferencia {inequidad})."
+            if hi_nombre
+            else f"Desigualdad de finde: {inequidad}."
+        ),
+        f"Armó {n_asig} turnos para {n_pers} personas.",
+    ]
 
     return ResultadoModelo(
         estado=estado,
         costo_nomina=costo,
         penalizacion_cobertura=p_cob,
         penalizacion_inequidad=p_eq,
-        objetivo=float(pulp.value(modelo.objective) or 0),
+        objetivo=obj2,
         deficit_total=deficit_total,
         inequidad_fines=inequidad,
         asignaciones=asignaciones,
         deficit_detalle=deficit_detalle,
         horas_por_empleado=horas_por_empleado,
+        logs=logs,
+        logs_resumen=logs_resumen,
     )

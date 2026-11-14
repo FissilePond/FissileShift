@@ -7,9 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,500;6..12,600;6..12,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/app.css?v=50" />
+  <link rel="stylesheet" href="/static/css/app.css?v=72" />
 </head>
-<body class="{% if enter_fade %}enter-fade{% endif %}">
+<body class="enter-fade">
   {% set pendientes_nav = nav_pendientes() %}
   <header class="navbar">
     <a class="nav-brand" href="/" title="Sucursal">{{ sucursal }}</a>
@@ -76,7 +76,7 @@
     </div>
   </header>
 
-  <main class="wrap{% if enter_fade %} wrap-enter{% endif %}">
+  <main class="wrap wrap-enter">
     {% if flash and flash_error %}
       <div class="flash flash-error">{{ flash }}</div>
     {% endif %}

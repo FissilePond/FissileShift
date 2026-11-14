@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_head %}
-{% block title %}Personal · FissileShift{% endblock %}
+{% block title %}Personal | FissileShift{% endblock %}
 {% block content %}
   <div class="personal-layout">
     <nav class="prep-rail" aria-label="Pasos de preparación">
@@ -443,8 +443,13 @@
     <form method="post" action="/semana/cobertura" class="panel panel-tight" id="form-cobertura">
       {% if modo_completo %}
       <div class="cobertura-toolbar">
-        <p class="panel-lead muted">Elige el día y cuántas personas hacen falta por área y turno.</p>
-        <div class="dia-tabs" role="tablist" aria-label="Día de la semana">
+        <p class="panel-lead muted">Elige el día, o <strong>Todos</strong> para la misma demanda en toda la semana.</p>
+        <div
+          class="dia-tabs cobertura-dia-tabs"
+          role="tablist"
+          aria-label="Día de la semana"
+          style="--dias-n: {{ dias_matriz|length + 1 }}"
+        >
           {% for dia in dias_matriz %}
           <button
             type="button"
@@ -454,6 +459,13 @@
             aria-selected="{{ 'true' if loop.first else 'false' }}"
           >{{ dia.nombre }}</button>
           {% endfor %}
+          <button
+            type="button"
+            class="dia-tab"
+            data-dia-tab="all"
+            role="tab"
+            aria-selected="false"
+          >Todos</button>
         </div>
       </div>
 
@@ -487,7 +499,8 @@
                     min="0"
                     max="20"
                     value="{{ cob_map.get(dia.dia_id, {}).get(a.area_id, {}).get(t.turno_id, 0) }}"
-                    aria-label="{{ a.nombre }} · {{ t.nombre }} · {{ dia.nombre }}"
+                    data-cob-key="{{ a.area_id }}|{{ t.turno_id }}"
+                    aria-label="{{ a.nombre }}, {{ t.nombre }}, {{ dia.nombre }}"
                   />
                 </td>
                 {% endfor %}
@@ -498,8 +511,41 @@
         </div>
       </div>
       {% endfor %}
+
+      <div class="dia-panel" data-dia-panel="all" role="tabpanel" hidden>
+        <p class="cobertura-all-hint muted">Lo que pongas aquí se aplica de lunes a sábado.</p>
+        <div class="table-wrap">
+          <table class="data matriz-dia">
+            <thead>
+              <tr>
+                <th class="col-area">Área</th>
+                {% for t in turnos %}<th class="col-turno">{{ t.nombre }}</th>{% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for a in areas %}
+              <tr>
+                <td class="col-area"><strong>{{ a.nombre }}</strong></td>
+                {% for t in turnos %}
+                <td class="col-turno">
+                  <input
+                    type="number"
+                    min="0"
+                    max="20"
+                    value="{{ cob_map.get(dias_matriz[0].dia_id, {}).get(a.area_id, {}).get(t.turno_id, 0) if dias_matriz else 0 }}"
+                    data-cob-all-key="{{ a.area_id }}|{{ t.turno_id }}"
+                    aria-label="{{ a.nombre }}, {{ t.nombre }}, todos los días"
+                  />
+                </td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
       {% else %}
-      <p class="panel-lead muted">Lunes a sábado — misma demanda cada día. Pon cuántas personas por área y turno.</p>
+      <p class="panel-lead muted">De lunes a sábado usas la misma demanda cada día. Pon cuántas personas por área y turno.</p>
 
       <div class="table-wrap">
         <table class="data matriz-dia">
@@ -523,7 +569,7 @@
                   min="0"
                   max="20"
                   value="{{ cob_map.get(a.area_id, {}).get(t.turno_id, 0) }}"
-                  aria-label="{{ a.nombre }} · {{ t.nombre }}"
+                  aria-label="{{ a.nombre }}, {{ t.nombre }}"
                 />
               </td>
               {% endfor %}
@@ -542,23 +588,63 @@
     {% if modo_completo %}
     <script>
       (function () {
-        const tabs = document.querySelectorAll("[data-dia-tab]");
-        const panels = document.querySelectorAll("[data-dia-panel]");
-        tabs.forEach((tab) => {
-          tab.addEventListener("click", () => {
-            const id = tab.getAttribute("data-dia-tab");
-            tabs.forEach((t) => {
-              const on = t === tab;
-              t.classList.toggle("on", on);
-              t.setAttribute("aria-selected", on ? "true" : "false");
-            });
-            panels.forEach((p) => {
-              const match = p.getAttribute("data-dia-panel") === id;
-              p.classList.toggle("on", match);
-              p.hidden = !match;
-            });
+        var form = document.getElementById("form-cobertura");
+        if (!form) return;
+        var tabs = form.querySelectorAll("[data-dia-tab]");
+        var panels = form.querySelectorAll("[data-dia-panel]");
+        var allPanel = form.querySelector('[data-dia-panel="all"]');
+
+        function dayInputs() {
+          return form.querySelectorAll("[data-cob-key]");
+        }
+
+        function syncAllFromFirstDay() {
+          if (!allPanel) return;
+          var firstId = tabs[0] ? tabs[0].getAttribute("data-dia-tab") : "";
+          var firstPanel = firstId ? form.querySelector('[data-dia-panel="' + firstId + '"]') : null;
+          if (!firstPanel) return;
+          firstPanel.querySelectorAll("[data-cob-key]").forEach(function (inp) {
+            var key = inp.getAttribute("data-cob-key");
+            var target = allPanel.querySelector('[data-cob-all-key="' + key + '"]');
+            if (target) target.value = inp.value;
+          });
+        }
+
+        function applyAllToDays(key, value) {
+          dayInputs().forEach(function (inp) {
+            if (inp.getAttribute("data-cob-key") === key) inp.value = value;
+          });
+        }
+
+        function showPanel(id) {
+          tabs.forEach(function (t) {
+            var on = t.getAttribute("data-dia-tab") === id;
+            t.classList.toggle("on", on);
+            t.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          panels.forEach(function (p) {
+            var match = p.getAttribute("data-dia-panel") === id;
+            p.classList.toggle("on", match);
+            p.hidden = !match;
+          });
+          if (id === "all") syncAllFromFirstDay();
+        }
+
+        tabs.forEach(function (tab) {
+          tab.addEventListener("click", function () {
+            showPanel(tab.getAttribute("data-dia-tab") || "");
           });
         });
+
+        if (allPanel) {
+          allPanel.addEventListener("input", function (e) {
+            var inp = e.target;
+            if (!(inp instanceof HTMLInputElement)) return;
+            var key = inp.getAttribute("data-cob-all-key");
+            if (!key) return;
+            applyAllToDays(key, inp.value);
+          });
+        }
       })();
     </script>
     {% endif %}

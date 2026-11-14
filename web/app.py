@@ -109,29 +109,36 @@ def _semana_actual() -> dict:
 
 
 def _flujo_inicio(resumen: dict, plan: dict | None) -> dict:
-    """Siguiente paso claro del flujo desde Inicio."""
+    """Siguiente paso claro del flujo desde Inicio.
+
+    `mostrar` solo si aún falta armar el horario (no el mensaje 'Horario listo').
+    """
     if int(resumen.get("empleados") or 0) <= 0:
         return {
             "texto": "Aún no tienes horario, configura el personal primero",
             "cta": "Comenzar",
             "href": "/semana?paso=1",
+            "mostrar": True,
         }
     if int(resumen.get("celdas_con_demanda") or 0) <= 0:
         return {
             "texto": "Aún no tienes horario, define la cobertura primero",
             "cta": "Continuar",
             "href": "/semana?paso=2",
+            "mostrar": True,
         }
     if not plan:
         return {
             "texto": "Aún no tienes horario, genéralo ahora",
             "cta": "Comenzar",
             "href": "/horario",
+            "mostrar": True,
         }
     return {
-        "texto": "Horario listo",
+        "texto": "",
         "cta": "Ver horario",
         "href": "/horario",
+        "mostrar": False,
     }
 
 
@@ -228,6 +235,16 @@ def _plan_view() -> dict | None:
     return plan
 
 
+def _nombre_corto(nombre: str) -> str:
+    """'Luis Mendoza' → 'Luis M.' (primer nombre + inicial del apellido)."""
+    parts = [p for p in (nombre or "").strip().split() if p]
+    if not parts:
+        return ""
+    if len(parts) == 1:
+        return parts[0]
+    return f"{parts[0]} {parts[-1][0].upper()}."
+
+
 def _tablero_horario(plan: dict) -> dict:
     """Horario en tablero por día → turnos → asignaciones (y huecos)."""
     with db.connect() as con:
@@ -255,10 +272,12 @@ def _tablero_horario(plan: dict) -> dict:
     por: dict[tuple[int, str], list[dict]] = defaultdict(list)
     for a in asigs:
         key = (int(a["dia_id"]), str(a["turno_id"]))
+        nom = a.get("nombre") or ""
         por[key].append(
             {
                 "empleado_id": a.get("empleado_id") or "",
-                "nombre": a.get("nombre") or "",
+                "nombre": nom,
+                "nombre_corto": _nombre_corto(nom),
                 "area_id": a.get("area_id") or "",
                 "area": a.get("area") or "",
                 "turno_id": a.get("turno_id") or "",
@@ -291,6 +310,7 @@ def _tablero_horario(plan: dict) -> dict:
                 {
                     "empleado_id": "",
                     "nombre": "Sin asignar",
+                    "nombre_corto": "Hueco",
                     "area_id": aid,
                     "area": area_nom.get(aid, aid),
                     "turno_id": tid,
@@ -316,12 +336,55 @@ def _tablero_horario(plan: dict) -> dict:
             )
         tablero.append({"dia_id": d["dia_id"], "dia": d["nombre"], "turnos": cols})
 
+    # Calendario: filas = área × turno; columnas = Área | Turno | Lun…Sáb
+    por_ata: dict[tuple[str, str, int], list[dict]] = defaultdict(list)
+    for (did, tid), slots in por.items():
+        for s in slots:
+            por_ata[(str(s["area_id"]), str(tid), int(did))].append(s)
+
+    calendario = []
+    for ar in areas:
+        filas = []
+        for t in turnos:
+            celdas = []
+            for d in dias:
+                slots = sorted(
+                    por_ata.get((ar["area_id"], t["turno_id"], d["dia_id"]), []),
+                    key=lambda s: (s["hueco"], s["nombre"].casefold()),
+                )
+                celdas.append(
+                    {
+                        "dia_id": d["dia_id"],
+                        "dia": d["nombre"],
+                        "slots": slots,
+                    }
+                )
+            filas.append(
+                {
+                    "turno_id": t["turno_id"],
+                    "turno": t["nombre"],
+                    "celdas": celdas,
+                }
+            )
+        calendario.append(
+            {
+                "area_id": ar["area_id"],
+                "area": ar["nombre"],
+                "filas": filas,
+            }
+        )
+
     return {
         "tablero": tablero,
+        "calendario": calendario,
         "filtro_dias": dias,
         "filtro_turnos": turnos,
         "filtro_areas": areas,
-        "filtro_personas": [{"empleado_id": e, "nombre": n} for e, n in personas if e],
+        "filtro_personas": [
+            {"empleado_id": e, "nombre": n, "nombre_corto": _nombre_corto(n)}
+            for e, n in personas
+            if e
+        ],
     }
 
 
@@ -349,7 +412,7 @@ def _grilla(
         for dia in dias:
             items = por_dia.get(dia) or []
             if not items:
-                celdas[dia] = "—"
+                celdas[dia] = ""
             elif html:
                 if vista == "area":
                     celdas[dia] = "<br>".join(
@@ -365,12 +428,12 @@ def _grilla(
                     )
             else:
                 if vista == "area":
-                    celdas[dia] = " · ".join(
-                        f'{x["turno"]} — {x["nombre"]}' for x in items
+                    celdas[dia] = ", ".join(
+                        f'{x["turno"]} ({x["nombre"]})' for x in items
                     )
                 else:
-                    celdas[dia] = " · ".join(
-                        f'{x["turno"]} — {x["area"]}' for x in items
+                    celdas[dia] = ", ".join(
+                        f'{x["turno"]} ({x["area"]})' for x in items
                     )
         filas.append({"nombre": nombre, "celdas": celdas})
     return dias, filas
@@ -599,25 +662,12 @@ def inicio(request: Request):
         cob_ton = "ton-cob-warn"
     else:
         cob_ton = "ton-cob-bad"
-    preview_dias, preview_filas = ([], [])
+    preview_dias: list = []
+    preview_cal: list = []
     if plan:
-        preview_dias, preview_filas = _grilla(plan, "persona", html=False)
-        # Miniatura: primeras filas y celdas cortas
-        preview_filas = preview_filas[:14]
-        for row in preview_filas:
-            celdas = {}
-            for dia, txt in (row.get("celdas") or {}).items():
-                if not txt or txt == "—":
-                    celdas[dia] = "—"
-                else:
-                    # Solo iniciales de turno (M/T/N…) para que quepa
-                    bits = []
-                    for part in str(txt).split(" · "):
-                        bits.append(part.split("—")[0].strip()[:1] or "·")
-                    celdas[dia] = "".join(bits) if bits else "—"
-            row["celdas"] = celdas
-            nombre = row.get("nombre") or ""
-            row["nombre"] = nombre.split()[0] if nombre else nombre
+        tablero_ctx = _tablero_horario(plan)
+        preview_dias = tablero_ctx.get("filtro_dias") or []
+        preview_cal = tablero_ctx.get("calendario") or []
     return templates.TemplateResponse(
         request,
         "inicio.html",
@@ -634,7 +684,7 @@ def inicio(request: Request):
             "cubiertos": cubiertos,
             "cobertura_pct": cobertura_pct,
             "preview_dias": preview_dias,
-            "preview_filas": preview_filas,
+            "preview_cal": preview_cal,
             "flash": flash,
             "flash_error": flash_error,
             "enter_fade": enter_fade,
@@ -916,6 +966,7 @@ def horario(request: Request):
     plan = _plan_view()
     tablero_ctx: dict = {
         "tablero": [],
+        "calendario": [],
         "filtro_dias": [],
         "filtro_turnos": [],
         "filtro_areas": [],
@@ -975,7 +1026,7 @@ def optimizar():
         guardar_resultado(resultado)
     except Exception:
         pass
-    return RedirectResponse(url="/horario", status_code=303)
+    return RedirectResponse(url="/horario?top=1", status_code=303)
 
 
 @app.post("/horario/burdo")
@@ -986,7 +1037,7 @@ def horario_burdo():
     datos = cargar_datos()
     resultado = construir_heuristico_burdo(datos)
     db.guardar_plan(resultado, etiqueta="referencia")
-    return RedirectResponse(url="/horario", status_code=303)
+    return RedirectResponse(url="/horario?top=1", status_code=303)
 
 
 @app.post("/horario/activar/{plan_id}")
@@ -1069,17 +1120,17 @@ def horario_excel():
 @app.get("/horario/imprimir", response_class=HTMLResponse)
 def horario_imprimir(request: Request):
     plan = _plan_view()
-    dias, grilla = ([], [])
+    tablero_ctx: dict = {"calendario": [], "filtro_dias": []}
     if plan:
-        dias, grilla = _grilla(plan, "persona", html=False)
+        tablero_ctx = _tablero_horario(plan)
     return templates.TemplateResponse(
         request,
         "imprimir.html",
         {
             "nav": "horario",
             "plan": plan,
-            "dias": dias,
-            "grilla": grilla,
+            "calendario": tablero_ctx.get("calendario") or [],
+            "filtro_dias": tablero_ctx.get("filtro_dias") or [],
             "sucursal": db.get_sucursal_nombre(),
             "flash": None,
             "flash_error": False,

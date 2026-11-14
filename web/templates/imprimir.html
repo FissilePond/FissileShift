@@ -1,16 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Imprimir horario · FissileShift{% endblock %}
+{% block title %}Imprimir horario | FissileShift{% endblock %}
 {% block content %}
   <style>
     @media print {
       .navbar, .no-print, .help-pop, .page-head .help-pop { display: none !important; }
       .wrap { width: 100%; margin: 0; }
       body { background: #fff; }
+      .cal-wrap { overflow: visible; border: 0; }
+      .cal-semana { min-width: 0; }
     }
   </style>
 
-  <div class="page-head">
-    <h1>{{ sucursal }} — Horario semanal</h1>
+  <div class="page-head no-print">
+    <h1>{{ sucursal }}: horario semanal</h1>
   </div>
 
   <div class="no-print btn-row">
@@ -21,21 +23,42 @@
   {% if not plan %}
     <div class="empty"><h3>No hay plan</h3></div>
   {% else %}
-    <p class="muted">Costo: {{ plan.costo_label }} · Déficit: {{ plan.deficit_total }} · Estado: {{ plan.estado }}</p>
-    <div class="panel">
-      <table class="data">
+    <p class="muted">Costo: {{ plan.costo_label }}. Déficit: {{ plan.deficit_total }}. Estado: {{ plan.estado }}.</p>
+    <div class="cal-wrap print-cal">
+      <table class="cal-semana">
         <thead>
           <tr>
-            <th>Empleado</th>
-            {% for d in dias %}<th>{{ d }}</th>{% endfor %}
+            <th class="cal-h-area" scope="col">Área</th>
+            <th class="cal-h-turno" scope="col">Turno</th>
+            {% for d in filtro_dias %}
+            <th scope="col">{{ d.nombre }}</th>
+            {% endfor %}
           </tr>
         </thead>
         <tbody>
-          {% for row in grilla %}
-          <tr>
-            <td><strong>{{ row.nombre }}</strong></td>
-            {% for d in dias %}<td>{{ row.celdas.get(d, '—') }}</td>{% endfor %}
+          {% for bloque in calendario %}
+          {% for fila in bloque.filas %}
+          <tr class="turno-{{ fila.turno_id|lower }}{% if loop.first %} is-area-start{% endif %}">
+            <th
+              scope="row"
+              class="cal-area{% if not loop.first %} is-cont{% endif %}"
+            >{% if loop.first %}{{ bloque.area }}{% endif %}</th>
+            <th scope="row" class="cal-turno">{{ fila.turno }}</th>
+            {% for cel in fila.celdas %}
+            <td class="cal-celda">
+              <div class="cal-chips{% if not cel.slots %} is-empty{% endif %}">
+                {% if cel.slots %}
+                {% for s in cel.slots %}
+                <span class="cal-chip{% if s.hueco %} is-hueco{% endif %}">{{ s.nombre }}{% if loop.last %}.{% else %},{% endif %}</span>
+                {% endfor %}
+                {% else %}
+                <span class="cal-empty" aria-hidden="true"></span>
+                {% endif %}
+              </div>
+            </td>
+            {% endfor %}
           </tr>
+          {% endfor %}
           {% endfor %}
         </tbody>
       </table>

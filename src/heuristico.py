@@ -134,6 +134,8 @@ def construir_heuristico_burdo(
             faltan -= 1
 
     deficit_total, inequidad, costo = _metricas_desde_asigs(datos, asignaciones)
+    n_asig = len(asignaciones)
+    n_pers = len({a["empleado_id"] for a in asignaciones})
     return ResultadoModelo(
         estado="Referencia",
         costo_nomina=costo,
@@ -145,4 +147,21 @@ def construir_heuristico_burdo(
         asignaciones=asignaciones,
         deficit_detalle=[],
         horas_por_empleado=[],
+        logs=[
+            "Borrador heurístico (no MILP): no garantiza mínimo costo ni máxima cobertura.",
+            "Recorrió celdas con demanda y asignó la primera persona factible "
+            "(skill + disponible + cupo) con orden aleatorio fijo por semilla.",
+            f"Escribió {n_asig} asignaciones para {n_pers} personas.",
+            f"Costo resultante: ${costo:,.0f}.",
+            f"Huecos vs cobertura: {deficit_total}. "
+            f"Desigualdad de finde (max−min): {inequidad}.",
+            "Úsalo solo como referencia frente al óptimo.",
+        ],
+        logs_resumen=[
+            "Esto no es el óptimo: es un borrador rápido al azar controlado.",
+            f"Puso {n_asig} turnos a {n_pers} personas.",
+            f"Costo: ${costo:,.0f}. Huecos: {deficit_total}.",
+            f"Desigualdad de finde: {inequidad}.",
+            "Sirve para comparar contra el plan óptimo.",
+        ],
     )

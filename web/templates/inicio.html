@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Inicio · FissileShift{% endblock %}
+{% block title %}Inicio | FissileShift{% endblock %}
 {% block content %}
   <div class="ops">
     <div class="ops-main">
@@ -11,7 +11,7 @@
           </div>
           <div class="ops-cost">
             <div class="label">Costo / semana</div>
-            <div class="value">{% if plan %}{{ plan.costo_label }}{% else %}—{% endif %}</div>
+            <div class="value">{% if plan %}{{ plan.costo_label }}{% else %}<span class="ops-empty-val">Sin plan</span>{% endif %}</div>
           </div>
         </div>
 
@@ -26,7 +26,7 @@
           </a>
           <a class="ops-metric-box {{ cob_ton }}" href="/horario">
             <span class="ops-metric-label">Horario cubierto</span>
-            <span class="ops-metric-value">{% if cobertura_pct is not none %}{{ cobertura_pct }}%{% else %}—{% endif %}</span>
+            <span class="ops-metric-value">{% if cobertura_pct is not none %}{{ cobertura_pct }}%{% else %}<span class="ops-empty-val">Sin plan</span>{% endif %}</span>
           </a>
         </div>
       </section>
@@ -52,10 +52,12 @@
           </a>
         </div>
 
+        {% if flujo.mostrar %}
         <p class="ops-flow" aria-label="Siguiente paso">
           <span class="ops-flow-text">{{ flujo.texto }}</span>
           <a class="ops-flow-cta" href="{{ flujo.href }}">{{ flujo.cta }}</a>
         </p>
+        {% endif %}
       </section>
     </div>
 
@@ -64,24 +66,43 @@
         <h2 class="ops-side-title">Horario</h2>
       </div>
 
-      {% if preview_dias and preview_filas %}
+      {% if preview_cal and preview_dias %}
         <a class="ops-horario-hit" href="/horario" title="Abrir horario completo">
           <div class="ops-mini-wrap">
-            <table class="ops-mini">
+            <table class="ops-mini-cal">
               <thead>
                 <tr>
-                  <th>Persona</th>
-                  {% for d in preview_dias %}<th>{{ d[:2] }}</th>{% endfor %}
+                  <th class="ops-mini-area">Área</th>
+                  {% for d in preview_dias %}
+                  <th>{{ d.nombre[:3] }}</th>
+                  {% endfor %}
                 </tr>
               </thead>
               <tbody>
-                {% for row in preview_filas %}
-                <tr>
-                  <td>{{ row.nombre }}</td>
-                  {% for d in preview_dias %}
-                  <td>{{ row.celdas.get(d, '—') }}</td>
+                {% for bloque in preview_cal %}
+                {% for fila in bloque.filas %}
+                <tr
+                  class="turno-{{ fila.turno_id|lower }}{% if loop.first %} is-area-start{% endif %}"
+                  title="{{ bloque.area }}, {{ fila.turno }}"
+                >
+                  {% if loop.first %}
+                  <th class="ops-mini-area" rowspan="{{ bloque.filas|length }}" scope="rowgroup">{{ bloque.area }}</th>
+                  {% endif %}
+                  {% for cel in fila.celdas %}
+                  <td class="ops-mini-celda">
+                    {% if cel.slots %}
+                    <div class="ops-mini-chips">
+                      {% for s in cel.slots %}
+                      <span class="ops-mini-chip{% if s.hueco %} is-hueco{% endif %}">{{ s.nombre.split()[0] if s.nombre and not s.hueco else (s.nombre_corto or s.nombre) }}{% if loop.last %}.{% else %},{% endif %}</span>
+                      {% endfor %}
+                    </div>
+                    {% else %}
+                    <span class="ops-mini-empty" aria-hidden="true"></span>
+                    {% endif %}
+                  </td>
                   {% endfor %}
                 </tr>
+                {% endfor %}
                 {% endfor %}
               </tbody>
             </table>

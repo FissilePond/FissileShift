@@ -112,6 +112,7 @@ def importar_horario_excel(ruta: str | Path) -> ResultadoModelo:
         raise ValueError("No se pudo leer ninguna asignación válida del Excel.")
 
     deficit_total, inequidad, costo = _metricas_desde_asigs(datos, asignaciones)
+    n_asig = len(asignaciones)
     return ResultadoModelo(
         estado="Importado",
         costo_nomina=costo,
@@ -123,4 +124,11 @@ def importar_horario_excel(ruta: str | Path) -> ResultadoModelo:
         asignaciones=asignaciones,
         deficit_detalle=[],
         horas_por_empleado=[],
+        logs=[
+            "Horario importado desde Excel (hoja Detalle).",
+            f"Leyó {n_asig} asignaciones.",
+            f"Costo semanal recalculado: ${costo:,.0f}.",
+            f"Huecos vs cobertura actual: {deficit_total}.",
+            f"Fines desiguales: {inequidad}.",
+        ],
     )
