@@ -129,9 +129,9 @@ def _flujo_inicio(resumen: dict, plan: dict | None) -> dict:
         }
     if not plan:
         return {
-            "texto": "Aún no tienes horario, genéralo ahora",
+            "texto": "Aún no tienes horario — empieza por el personal",
             "cta": "Comenzar",
-            "href": "/horario",
+            "href": "/semana?paso=1",
             "mostrar": True,
         }
     return {

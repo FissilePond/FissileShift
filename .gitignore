@@ -6,6 +6,9 @@ venv/
 .pytest_cache/
 .idea/
 .vscode/
+.agents/
 datos/fissileshift.db
 datos/fissileshift.db-*
 salida/
+~$*
+*.tmp
