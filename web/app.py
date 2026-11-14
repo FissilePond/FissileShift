@@ -36,6 +36,20 @@ _MESES_ES = (
     "nov",
     "dic",
 )
+_MESES_FULL = (
+    "Enero",
+    "Febrero",
+    "Marzo",
+    "Abril",
+    "Mayo",
+    "Junio",
+    "Julio",
+    "Agosto",
+    "Septiembre",
+    "Octubre",
+    "Noviembre",
+    "Diciembre",
+)
 
 
 MOTIVOS_COMUNES = ("Médico", "Personal", "Vacaciones", "Escuela", "Familiar")
@@ -85,11 +99,39 @@ def _semana_actual() -> dict:
     """Fecha de hoy + número de semana ISO (nov 2026 ≈ 46)."""
     hoy = date.today()
     semana = hoy.isocalendar().week
+    mes = _MESES_FULL[hoy.month - 1]
     return {
         "fecha_corta": f"{hoy.day} {_MESES_ES[hoy.month - 1]} {hoy.year}",
         "semana_num": semana,
         "semana_label": f"Semana {semana}",
-        "semana_titulo": f"{hoy.day} {_MESES_ES[hoy.month - 1]} · Semana {semana}",
+        "semana_titulo": f"{hoy.day} de {mes} de {hoy.year}, Semana {semana}",
+    }
+
+
+def _flujo_inicio(resumen: dict, plan: dict | None) -> dict:
+    """Siguiente paso claro del flujo desde Inicio."""
+    if int(resumen.get("empleados") or 0) <= 0:
+        return {
+            "texto": "Aún no tienes horario, configura el personal primero",
+            "cta": "Comenzar",
+            "href": "/semana?paso=1",
+        }
+    if int(resumen.get("celdas_con_demanda") or 0) <= 0:
+        return {
+            "texto": "Aún no tienes horario, define la cobertura primero",
+            "cta": "Continuar",
+            "href": "/semana?paso=2",
+        }
+    if not plan:
+        return {
+            "texto": "Aún no tienes horario, genéralo ahora",
+            "cta": "Comenzar",
+            "href": "/horario",
+        }
+    return {
+        "texto": "Horario listo",
+        "cta": "Ver horario",
+        "href": "/horario",
     }
 
 
@@ -184,6 +226,103 @@ def _plan_view() -> dict | None:
     if deficit:
         plan["deficit_total"] = total
     return plan
+
+
+def _tablero_horario(plan: dict) -> dict:
+    """Horario en tablero por día → turnos → asignaciones (y huecos)."""
+    with db.connect() as con:
+        dias = [
+            {"dia_id": int(r["dia_id"]), "nombre": r["nombre"]}
+            for r in con.execute("SELECT dia_id, nombre FROM dias ORDER BY dia_id")
+        ]
+        orden_t = {"M": 0, "T": 1, "N": 2}
+        turnos = [dict(r) for r in con.execute("SELECT turno_id, nombre FROM turnos")]
+        turnos.sort(key=lambda t: orden_t.get(t["turno_id"], 9))
+        areas = [
+            {"area_id": r["area_id"], "nombre": r["nombre"]}
+            for r in con.execute("SELECT area_id, nombre FROM areas ORDER BY area_id")
+        ]
+        personas = sorted(
+            {
+                (a.get("empleado_id") or "", a.get("nombre") or "")
+                for a in (plan.get("asignaciones") or [])
+                if a.get("nombre")
+            },
+            key=lambda x: x[1].casefold(),
+        )
+
+    asigs = plan.get("asignaciones") or []
+    por: dict[tuple[int, str], list[dict]] = defaultdict(list)
+    for a in asigs:
+        key = (int(a["dia_id"]), str(a["turno_id"]))
+        por[key].append(
+            {
+                "empleado_id": a.get("empleado_id") or "",
+                "nombre": a.get("nombre") or "",
+                "area_id": a.get("area_id") or "",
+                "area": a.get("area") or "",
+                "turno_id": a.get("turno_id") or "",
+                "turno": a.get("turno") or "",
+                "hueco": False,
+            }
+        )
+
+    # Huecos como tarjetas vacías en el mismo tablero
+    counts: dict[tuple[int, str, str], int] = {}
+    for a in asigs:
+        key = (int(a["dia_id"]), a["turno_id"], a["area_id"])
+        counts[key] = counts.get(key, 0) + 1
+
+    with db.connect() as con:
+        cob = con.execute(
+            "SELECT dia_id, turno_id, area_id, requeridos FROM cobertura WHERE requeridos > 0"
+        ).fetchall()
+        area_nom = {r["area_id"]: r["nombre"] for r in con.execute("SELECT area_id, nombre FROM areas")}
+        turno_nom = {r["turno_id"]: r["nombre"] for r in con.execute("SELECT turno_id, nombre FROM turnos")}
+
+    for r in cob:
+        did = int(r["dia_id"])
+        tid = str(r["turno_id"])
+        aid = str(r["area_id"])
+        req = int(r["requeridos"])
+        tienen = counts.get((did, tid, aid), 0)
+        for _ in range(max(0, req - tienen)):
+            por[(did, tid)].append(
+                {
+                    "empleado_id": "",
+                    "nombre": "Sin asignar",
+                    "area_id": aid,
+                    "area": area_nom.get(aid, aid),
+                    "turno_id": tid,
+                    "turno": turno_nom.get(tid, tid),
+                    "hueco": True,
+                }
+            )
+
+    tablero = []
+    for d in dias:
+        cols = []
+        for t in turnos:
+            slots = sorted(
+                por.get((d["dia_id"], t["turno_id"]), []),
+                key=lambda s: (s["hueco"], s["area"].casefold(), s["nombre"].casefold()),
+            )
+            cols.append(
+                {
+                    "turno_id": t["turno_id"],
+                    "turno": t["nombre"],
+                    "slots": slots,
+                }
+            )
+        tablero.append({"dia_id": d["dia_id"], "dia": d["nombre"], "turnos": cols})
+
+    return {
+        "tablero": tablero,
+        "filtro_dias": dias,
+        "filtro_turnos": turnos,
+        "filtro_areas": areas,
+        "filtro_personas": [{"empleado_id": e, "nombre": n} for e, n in personas if e],
+    }
 
 
 def _grilla(
@@ -378,12 +517,25 @@ def _pendientes_horario(resumen: dict, plan: dict | None) -> list[dict]:
 
 
 def _etiqueta_label(etiqueta: str | None) -> str:
+    """Etiqueta corta de origen del plan (showdown / interno)."""
     etiq = (etiqueta or "optimo").lower()
     if etiq == "referencia":
         return "Referencia"
     if etiq == "importado":
         return "Importado"
     return "Óptimo"
+
+
+def _plan_estado_ui(plan: dict | None, cobertura_pct: int | None) -> str:
+    """Rótulo de Inicio: solo 3 estados de negocio."""
+    if not plan:
+        return "Horario Pendiente"
+    etiq = (plan.get("etiqueta") or "").lower()
+    deficit = int(plan.get("deficit_total") or 0)
+    cubierto = cobertura_pct is not None and cobertura_pct >= 100 and deficit <= 0
+    if etiq == "optimo" and cubierto:
+        return "Plan Óptimo"
+    return "Plan no óptimo"
 
 
 def _planes_ciclo(activo_id: int | None) -> dict:
@@ -438,11 +590,15 @@ def inicio(request: Request):
     deficit = int(plan["deficit_total"]) if plan else 0
     cubiertos = max(0, pedidos - deficit) if plan else 0
     cobertura_pct = round(100 * cubiertos / pedidos) if plan and pedidos > 0 else None
-    if plan:
-        etiq = (plan.get("etiqueta") or "optimo").lower()
-        plan_label = _etiqueta_label(etiq)
+    plan_label = _plan_estado_ui(plan, cobertura_pct)
+    if cobertura_pct is None:
+        cob_ton = "ton-cob-empty"
+    elif cobertura_pct >= 100:
+        cob_ton = "ton-cob-ok"
+    elif cobertura_pct >= 80:
+        cob_ton = "ton-cob-warn"
     else:
-        plan_label = "Sin horario"
+        cob_ton = "ton-cob-bad"
     preview_dias, preview_filas = ([], [])
     if plan:
         preview_dias, preview_filas = _grilla(plan, "persona", html=False)
@@ -471,8 +627,10 @@ def inicio(request: Request):
             "resumen": resumen,
             "plan": plan,
             "plan_label": plan_label,
+            "cob_ton": cob_ton,
             "pendientes": pendientes,
             "semana": _semana_actual(),
+            "flujo": _flujo_inicio(resumen, plan),
             "cubiertos": cubiertos,
             "cobertura_pct": cobertura_pct,
             "preview_dias": preview_dias,
@@ -668,12 +826,17 @@ async def guardar_cobertura(request: Request):
                 }
             )
     else:
+        with db.connect() as con:
+            dias_ids = [
+                int(r["dia_id"])
+                for r in con.execute("SELECT dia_id FROM dias ORDER BY dia_id")
+            ]
         for t, a, r in zip(
             form.getlist("turno_id"),
             form.getlist("area_id"),
             form.getlist("requeridos"),
         ):
-            for d in range(1, 8):
+            for d in dias_ids:
                 rows.append(
                     {
                         "dia_id": d,
@@ -724,7 +887,8 @@ async def guardar_bloqueos(request: Request):
             }
         )
     db.guardar_bloqueos_rows(rows)
-    return RedirectResponse(url="/semana?paso=3", status_code=303)
+    # Tras cambiar permisos, el plan viejo ya no refleja la semana → a Horario.
+    return RedirectResponse(url="/horario", status_code=303)
 
 
 def _showdown_resumen() -> dict:
@@ -748,28 +912,42 @@ def _showdown_resumen() -> dict:
 
 
 @app.get("/horario", response_class=HTMLResponse)
-def horario(request: Request, vista: str = "persona"):
-    if vista not in ("persona", "area"):
-        vista = "persona"
+def horario(request: Request):
     plan = _plan_view()
-    dias, grilla = ([], [])
+    tablero_ctx: dict = {
+        "tablero": [],
+        "filtro_dias": [],
+        "filtro_turnos": [],
+        "filtro_areas": [],
+        "filtro_personas": [],
+    }
+    cobertura_pct = None
     if plan:
-        dias, grilla = _grilla(plan, vista)
+        tablero_ctx = _tablero_horario(plan)
+        resumen_tmp = db.resumen()
+        pedidos = int(resumen_tmp.get("puestos_pedidos") or 0)
+        deficit = int(plan.get("deficit_total") or 0)
+        cubiertos = max(0, pedidos - deficit)
+        cobertura_pct = round(100 * cubiertos / pedidos) if pedidos > 0 else None
     flash, flash_error = _flash(request)
     showdown = _showdown_resumen()
+    resumen = db.resumen()
     return templates.TemplateResponse(
         request,
         "horario.html",
         {
             "nav": "horario",
             "plan": plan,
-            "vista": vista,
-            "dias": dias,
-            "grilla": grilla,
+            "plan_label": _plan_estado_ui(plan, cobertura_pct),
+            "cobertura_pct": cobertura_pct,
             "flash": flash,
             "flash_error": flash_error,
             "sucursal": db.get_sucursal_nombre(),
             "showdown": showdown,
+            "semana": _semana_actual(),
+            "resumen": resumen,
+            "flujo": _flujo_inicio(resumen, plan),
+            **tablero_ctx,
             **_modo_ctx(),
         },
     )
@@ -797,10 +975,7 @@ def optimizar():
         guardar_resultado(resultado)
     except Exception:
         pass
-    return RedirectResponse(
-        url="/horario?flash=Horario%20%C3%B3ptimo%20listo.%20Compara%20con%20la%20referencia%20si%20ya%20la%20generaste.",
-        status_code=303,
-    )
+    return RedirectResponse(url="/horario", status_code=303)
 
 
 @app.post("/horario/burdo")
@@ -811,10 +986,7 @@ def horario_burdo():
     datos = cargar_datos()
     resultado = construir_heuristico_burdo(datos)
     db.guardar_plan(resultado, etiqueta="referencia")
-    return RedirectResponse(
-        url="/horario?flash=Referencia%20lista%20(horario%20burdo).%20Genera%20el%20%C3%B3ptimo%20y%20compara.",
-        status_code=303,
-    )
+    return RedirectResponse(url="/horario", status_code=303)
 
 
 @app.post("/horario/activar/{plan_id}")

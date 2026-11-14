@@ -15,63 +15,47 @@
           </div>
         </div>
 
-        {% if plan %}
-        <div class="ops-metrics" aria-label="Salud del plan">
-          <a class="ops-metric-box ton-huecos" href="/horario">
-            <span class="ops-metric-label">Huecos</span>
-            <span class="ops-metric-value">{{ plan.deficit_total }}</span>
+        <div class="ops-metrics" aria-label="Resumen operativo">
+          <a class="ops-metric-box ton-personas" href="/semana?paso=1">
+            <span class="ops-metric-label">Personas</span>
+            <span class="ops-metric-value">{{ resumen.empleados }}</span>
           </a>
-          <a class="ops-metric-box ton-equidad" href="/horario">
-            <span class="ops-metric-label">Equidad</span>
-            <span class="ops-metric-value">{{ plan.inequidad_fines }}</span>
+          <a class="ops-metric-box ton-permisos" href="/semana?paso=3">
+            <span class="ops-metric-label">Permisos</span>
+            <span class="ops-metric-value">{{ resumen.bloqueos }}</span>
           </a>
-          <a class="ops-metric-box ton-cobertura" href="/horario">
-            <span class="ops-metric-label">Cubierto</span>
+          <a class="ops-metric-box {{ cob_ton }}" href="/horario">
+            <span class="ops-metric-label">Horario cubierto</span>
             <span class="ops-metric-value">{% if cobertura_pct is not none %}{{ cobertura_pct }}%{% else %}—{% endif %}</span>
           </a>
-        </div>
-        {% endif %}
-
-        <div class="ops-stats">
-          <div class="ops-stat">
-            <span class="ops-stat-value">{{ resumen.empleados }}</span>
-            <span class="ops-stat-label">personas</span>
-          </div>
-          <div class="ops-stat">
-            <span class="ops-stat-value">{{ resumen.areas }}</span>
-            <span class="ops-stat-label">áreas</span>
-          </div>
-          <div class="ops-stat">
-            <span class="ops-stat-value">{{ resumen.bloqueos }}</span>
-            <span class="ops-stat-label">permisos</span>
-          </div>
-          <div class="ops-stat">
-            <span class="ops-stat-value">{{ resumen.puestos_pedidos }}</span>
-            <span class="ops-stat-label">puestos pedidos</span>
-          </div>
         </div>
       </section>
 
       <section class="ops-quick" aria-label="Accesos rápidos">
         <h2 class="ops-section-label">Accesos rápidos</h2>
         <div class="ops-tiles">
-          <a class="ops-tile ton-personal" href="/semana?paso=1">
-            <span class="ops-tile-title">Personal</span>
-            <span class="ops-tile-desc">Quién trabaja esta semana</span>
+          <a class="ops-tile ton-orange" href="/semana?paso=3&nuevo=1">
+            <span class="ops-tile-title">Nuevo permiso</span>
+            <span class="ops-tile-desc">Registrar quién no puede</span>
           </a>
-          <a class="ops-tile ton-necesidades" href="/semana?paso=2">
-            <span class="ops-tile-title">Cobertura</span>
-            <span class="ops-tile-desc">Cuánta gente hace falta</span>
+          <a class="ops-tile ton-orange" href="/semana?paso=1&nuevo=1">
+            <span class="ops-tile-title">Nuevo empleado</span>
+            <span class="ops-tile-desc">Sumar a la plantilla</span>
           </a>
-          <a class="ops-tile ton-permisos" href="/semana?paso=3">
-            <span class="ops-tile-title">Permisos</span>
-            <span class="ops-tile-desc">Quién no puede hoy</span>
+          <a class="ops-tile ton-blue" href="/horario">
+            <span class="ops-tile-title">Modificar horario</span>
+            <span class="ops-tile-desc">{% if plan %}Revisar o regenerar el plan{% else %}Armar el horario{% endif %}</span>
           </a>
-          <a class="ops-tile ton-horario" href="/horario">
-            <span class="ops-tile-title">{% if plan %}Horario{% else %}Generar{% endif %}</span>
-            <span class="ops-tile-desc">{% if plan %}Ver y exportar el plan{% else %}Armar el horario{% endif %}</span>
+          <a class="ops-tile ton-blue" href="/horario/excel">
+            <span class="ops-tile-title">Exportar</span>
+            <span class="ops-tile-desc">Descargar Excel del plan</span>
           </a>
         </div>
+
+        <p class="ops-flow" aria-label="Siguiente paso">
+          <span class="ops-flow-text">{{ flujo.texto }}</span>
+          <a class="ops-flow-cta" href="{{ flujo.href }}">{{ flujo.cta }}</a>
+        </p>
       </section>
     </div>
 
@@ -104,9 +88,9 @@
           </div>
         </a>
       {% else %}
-        <a class="ops-horario-hit ops-horario-empty" href="/horario">
-          <p class="muted ops-check-lead">Aún no hay horario generado.</p>
-          <span class="ops-side-cta">Ir a Horario</span>
+        <a class="ops-horario-hit ops-horario-empty" href="{{ flujo.href }}">
+          <p class="muted ops-check-lead">{{ flujo.texto }}</p>
+          <span class="ops-side-cta">{{ flujo.cta }}</span>
         </a>
       {% endif %}
     </aside>

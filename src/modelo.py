@@ -61,12 +61,11 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
     costo_nomina = pulp.lpSum(
         datos.costo_asignacion(i, t) * x[i, d, t, a] for (i, d, t, a) in indices
     )
-    penal_cob = lambda1 * pulp.lpSum(u[d, t, a] for d in D for t in T for a in A)
+    deficit_expr = pulp.lpSum(u[d, t, a] for d in D for t in T for a in A)
+    penal_cob = lambda1 * deficit_expr
     penal_eq = lambda3 * (w_max - w_min)
 
-    modelo += costo_nomina + penal_cob + penal_eq
-
-    # R1 cobertura
+    # R1 cobertura (con holgura u; la fase 1 la empuja a mínimo)
     for d in D:
         for t in T:
             for a in A:
@@ -105,7 +104,9 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
                 f"un_turno_{i}_{d}",
             )
 
-    # R6 descanso: a lo más 6 días trabajados
+    # R6 descanso: al menos un día libre si la semana tiene 7 días;
+    # con Lun–Sáb (6) se puede trabajar todos.
+    max_dias = max(1, len(D) - (1 if len(D) >= 7 else 0))
     for i in I:
         dias_trabaja = []
         for d in D:
@@ -113,7 +114,7 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
                 x[i, d, t, a] for t in T for a in A if (i, d, t, a) in x
             )
             dias_trabaja.append(trabaja_d)
-        modelo += pulp.lpSum(dias_trabaja) <= 6, f"descanso_{i}"
+        modelo += pulp.lpSum(dias_trabaja) <= max_dias, f"descanso_{i}"
 
     # Definir w_i = turnos de fin de semana
     for i in I:
@@ -134,8 +135,32 @@ def construir_y_resolver(datos: DatosCaso, mensaje: bool = True) -> ResultadoMod
     # R4 y R5 ya están embebidas al no crear variables inválidas
 
     solver = pulp.PULP_CBC_CMD(msg=mensaje)
-    modelo.solve(solver)
 
+    # Fase 1: máxima cobertura posible (mínimo de huecos).
+    # Sin esto, costo+λ puede preferir dejar huecos si λ no domina la nómina.
+    modelo.setObjective(deficit_expr)
+    modelo.solve(solver)
+    estado = pulp.LpStatus[modelo.status]
+    if estado != "Optimal":
+        return ResultadoModelo(
+            estado=estado,
+            costo_nomina=0.0,
+            penalizacion_cobertura=0.0,
+            penalizacion_inequidad=0.0,
+            objetivo=float("nan"),
+            deficit_total=0,
+            inequidad_fines=0,
+            asignaciones=[],
+            deficit_detalle=[],
+            horas_por_empleado=[],
+        )
+
+    min_deficit = int(round(pulp.value(deficit_expr) or 0))
+    modelo += deficit_expr <= min_deficit, "fix_cobertura_minima"
+
+    # Fase 2: entre planes con esa cobertura, minimizar costo + inequidad.
+    modelo.setObjective(costo_nomina + penal_eq)
+    modelo.solve(solver)
     estado = pulp.LpStatus[modelo.status]
     if estado != "Optimal":
         return ResultadoModelo(

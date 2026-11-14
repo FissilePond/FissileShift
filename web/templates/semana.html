@@ -381,7 +381,7 @@
           btnDelMode.setAttribute("aria-pressed", on ? "true" : "false");
         });
 
-        document.getElementById("btn-add-emp").addEventListener("click", function () {
+        function addEmpRow() {
           if (tabla.classList.contains("is-deleting")) return;
           var node = tpl.content.cloneNode(true);
           tbody.insertBefore(node, tbody.firstChild);
@@ -392,9 +392,16 @@
           syncHab(row);
           wireRow(row);
           if (nom) nom.focus();
-        });
+        }
+
+        document.getElementById("btn-add-emp").addEventListener("click", addEmpRow);
 
         tbody.querySelectorAll("[data-emp-row]").forEach(wireRow);
+
+        if (new URLSearchParams(location.search).get("nuevo") === "1") {
+          addEmpRow();
+          history.replaceState({}, "", "/semana?paso=1");
+        }
 
         q.addEventListener("input", applyFilters);
         jornada.addEventListener("change", applyFilters);
@@ -914,8 +921,17 @@
           msgVacio.hidden = !!has;
         }
 
+        function confirmarPermisoHoras() {
+          return window.confirm(
+            "Cuidado, van a faltar horas.\n\nUn permiso quita disponibilidad y puede dejar huecos en el horario. ¿Continuar?"
+          );
+        }
+
         function addPermisoRow(section, opts) {
           if (!section || !tplPermiso) return null;
+          if (!opts || !opts.skipWarn) {
+            if (!confirmarPermisoHoras()) return null;
+          }
           const list = section.querySelector("[data-permisos-list]");
           if (!list) return null;
           const node = tplPermiso.content.cloneNode(true);
@@ -961,11 +977,12 @@
 
         function addPersonaCard() {
           if (!tplPersona || !lista) return;
+          if (!confirmarPermisoHoras()) return;
           const node = tplPersona.content.cloneNode(true);
           const section = node.querySelector("[data-persona]");
           lista.insertBefore(node, lista.firstChild);
           if (!section) return;
-          addPermisoRow(section, { open: true });
+          addPermisoRow(section, { open: true, skipWarn: true });
           const sel = section.querySelector("[data-emp-select]");
           if (sel) {
             sel.addEventListener("change", () => {
@@ -1153,6 +1170,11 @@
         if (filtroDias) filtroDias.addEventListener("change", applyFilters);
         syncEmptyMsg();
         applyFilters();
+
+        if (new URLSearchParams(location.search).get("nuevo") === "1") {
+          history.replaceState({}, "", "/semana?paso=3");
+          addPersonaCard();
+        }
       })();
     </script>
   {% endif %}

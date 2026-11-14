@@ -41,13 +41,14 @@ def construir_heuristico_burdo(
     Asignación torpe a propósito:
     - prioriza gente cara
     - amontona fines de semana en los mismos
-    - respeta skills, bloqueos, 1 turno/día, capacidad y ≤6 días
+    - respeta skills, bloqueos, 1 turno/día, capacidad y día libre si hay 7 días
     """
     rng = random.Random(seed)
     I = list(datos.empleado_ids)
     D = list(datos.dia_ids)
     T = list(datos.turno_ids)
     A = list(datos.area_ids)
+    max_dias = max(1, len(D) - (1 if len(D) >= 7 else 0))
 
     I.sort(key=lambda i: (-datos.costo_asignacion(i, T[0] if T else "M"), i))
     T.sort(key=lambda t: (-datos.horas_turno(t), t))
@@ -88,7 +89,7 @@ def construir_heuristico_burdo(
             if datos.tiene_habilidad(i, a)
             and datos.esta_disponible(i, d, t)
             and (i, d) not in ocupado
-            and len(dias_usados[i]) < 6
+            and len(dias_usados[i]) < max_dias
             and _cabe(i, t)
         ]
         if datos.es_fin_semana(d):

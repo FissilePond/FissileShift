@@ -71,15 +71,3 @@ dia_id,turno_id,area_id,requeridos
 6,N,PIS,1
 6,N,ALM,0
 6,N,LIM,0
-7,M,CAJ,2
-7,M,PIS,2
-7,M,ALM,1
-7,M,LIM,1
-7,T,CAJ,3
-7,T,PIS,2
-7,T,ALM,1
-7,T,LIM,1
-7,N,CAJ,2
-7,N,PIS,1
-7,N,ALM,0
-7,N,LIM,0
